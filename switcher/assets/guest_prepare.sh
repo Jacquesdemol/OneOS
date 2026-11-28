@@ -7782,15 +7782,157 @@ fi
 # images are cached, present the HOST's /system/apex to the container so the
 # preinstalled paths reported by host apexd all resolve (see the note above
 # about /system_ext/apex).
+# When services.jar carries the OneOS guest-APEX overlay patch ("oneos-guest-apexes"),
+# merge host /system/apex with any guest-only APEX payloads host apexd lacks (e.g.
+# A17 telephonycore, nfcservices, npumanager, webapp) and record them for ApexManagerImpl.
+guest_apex_manifest_version() {
+    _ga_dir=$1
+    _ga_v=""
+    if [ -f "$_ga_dir/apex_manifest.pb" ]; then
+        _ga_v=$($BB od -An -tx1 -v "$_ga_dir/apex_manifest.pb" 2>/dev/null | $BB awk '
+function hx(s,    i, v) {
+    v = 0
+    for (i = 1; i <= length(s); i++)
+        v = v * 16 + (index("0123456789abcdef", tolower(substr(s, i, 1))) - 1)
+    return v
+}
+{ for (i = 1; i <= NF; i++) a[++n] = $i }
+END {
+    if (n >= 2 && a[1] == "0a") {
+        nl = hx(a[2])
+        if (nl < 128) {
+            pos = 3 + nl
+            if (pos <= n && a[pos] == "10") {
+                v = 0; m = 1; p = pos + 1
+                while (p <= n) {
+                    b = hx(a[p]); v += (b % 128) * m; m *= 128; p++
+                    if (b < 128) break
+                }
+                if (v > 0) print v
+            }
+        }
+    }
+}')
+    fi
+    if [ -z "$_ga_v" ] && [ -f "$_ga_dir/apex_manifest.json" ]; then
+        _ga_v=$($BB sed -n 's/.*"version"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$_ga_dir/apex_manifest.json" 2>/dev/null | $BB head -n 1)
+    fi
+    echo "${_ga_v:-370000000}"
+}
+
+find_guest_system_apex_file() {
+    _fga_dir=$1
+    _fga_mod=$2
+    _fga_short=${_fga_mod#com.android.}
+    _fga_short=${_fga_short#com.google.android.}
+    for _fga_cand in \
+        "${_fga_mod}.capex" "${_fga_mod}.apex" \
+        "${_fga_mod}_compressed.apex" "${_fga_mod}_compressed.capex" \
+        "com.google.android.${_fga_short}.capex" "com.google.android.${_fga_short}.apex" \
+        "com.google.android.${_fga_short}_compressed.apex"; do
+        if [ -f "$_fga_dir/$_fga_cand" ]; then
+            echo "$_fga_cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
+stage_guest_only_apexes() {
+    _ga_list="$ROOTFS/apex/oneos-guest-apexes"
+    rm -f "$_ga_list"
+    $BB grep -aq "oneos-guest-apexes" "$ROOTFS/system/framework/services.jar" 2>/dev/null || return 1
+    [ -f "$STAGE/payload_loops" ] && [ -f "$ROOTFS/apex/apex-info-list.xml" ] || return 1
+
+    _ga_src="$ROOTFS/system/apex"
+    if $BB grep -q " $STAGE/system_apex_guest " /proc/mounts 2>/dev/null; then
+        _ga_src="$STAGE/system_apex_guest"
+    fi
+
+    _ga_rows=""
+    _ga_files=""
+    _ga_seen=""
+    while read -r _ga_mod _ga_loop _ga_fs || [ -n "$_ga_mod" ]; do
+        case "$_ga_mod" in ""|\#*) continue ;; esac
+        case " $_ga_seen " in *" $_ga_mod "*) continue ;; esac
+        _ga_seen="$_ga_seen $_ga_mod"
+        $BB grep -q "moduleName=\"$_ga_mod\"[^>]*isActive=\"true\"" "$ROOTFS/apex/apex-info-list.xml" 2>/dev/null && continue
+        [ -d "$ROOTFS/apex/$_ga_mod" ] || continue
+        _ga_fn=$(find_guest_system_apex_file "$_ga_src" "$_ga_mod") || continue
+        _ga_vc=$(guest_apex_manifest_version "$ROOTFS/apex/$_ga_mod")
+        _ga_rows="${_ga_rows}${_ga_mod}|/apex/${_ga_mod}|/system/apex/${_ga_fn}|${_ga_vc}
+"
+        _ga_files="$_ga_files $_ga_fn"
+    done < "$STAGE/payload_loops"
+
+    [ -n "$_ga_rows" ] || return 1
+
+    if ! $BB grep -q " $STAGE/system_apex_guest " /proc/mounts 2>/dev/null; then
+        mkdir -p "$STAGE/system_apex_guest" &&
+        $BB mount --bind "$ROOTFS/system/apex" "$STAGE/system_apex_guest" &&
+        $BB mount --make-private "$STAGE/system_apex_guest" 2>/dev/null || true
+        if ! $BB grep -q " $STAGE/system_apex_guest " /proc/mounts 2>/dev/null; then
+            return 1
+        fi
+    fi
+
+    $BB awk -v p="$ROOTFS/system/apex" '$5 == p || index($5, p "/") == 1 { print $5 }' /proc/self/mountinfo 2>/dev/null |
+        $BB sort -r | while read -r _ga_mp; do
+            $BB umount -l "$_ga_mp" 2>/dev/null || true
+        done
+
+    $BB mount -t tmpfs -o size=512k,mode=755 tmpfs "$ROOTFS/system/apex" &&
+    chmod 755 "$ROOTFS/system/apex" &&
+    $BB chcon u:object_r:system_file:s0 "$ROOTFS/system/apex" 2>/dev/null || {
+        $BB umount -l "$ROOTFS/system/apex" 2>/dev/null || true
+        return 1
+    }
+
+    for _ga_ha in /system/apex/*; do
+        [ -e "$_ga_ha" ] || [ -L "$_ga_ha" ] || continue
+        _ga_hb=${_ga_ha##*/}
+        if [ -L "$_ga_ha" ]; then
+            $BB cp -P "$_ga_ha" "$ROOTFS/system/apex/$_ga_hb"
+        elif [ -d "$_ga_ha" ]; then
+            mkdir -p "$ROOTFS/system/apex/$_ga_hb" &&
+            $BB mount --bind "$_ga_ha" "$ROOTFS/system/apex/$_ga_hb"
+        else
+            : > "$ROOTFS/system/apex/$_ga_hb" &&
+            $BB mount --bind "$_ga_ha" "$ROOTFS/system/apex/$_ga_hb"
+        fi || {
+            $BB umount -l "$ROOTFS/system/apex" 2>/dev/null || true
+            return 1
+        }
+    done
+
+    for _ga_fn in $_ga_files; do
+        [ -e "$ROOTFS/system/apex/$_ga_fn" ] && continue
+        : > "$ROOTFS/system/apex/$_ga_fn" &&
+        $BB mount --bind "$STAGE/system_apex_guest/$_ga_fn" "$ROOTFS/system/apex/$_ga_fn" || {
+            $BB umount -l "$ROOTFS/system/apex" 2>/dev/null || true
+            return 1
+        }
+    done
+
+    printf '%s' "$_ga_rows" > "$_ga_list"
+    chmod 0644 "$_ga_list"
+    $BB chcon u:object_r:apex_info_file:s0 "$_ga_list" 2>/dev/null ||
+        $BB chcon u:object_r:system_file:s0 "$_ga_list" 2>/dev/null || true
+    echo "Guest-only APEX overlay: registered$(printf '%s' "$_ga_rows" | $BB awk -F'|' '{ printf " %s", $1 }') in $_ga_list"
+    return 0
+}
+
 if [ -d /system/apex ]; then
     mkdir -p "$ROOTFS/system/apex"
+    if stage_guest_only_apexes; then
+        :
     # Bound already only if the folder at that path IS One UI's. A mount there is not enough:
     # guest root's copy of the system top level (kernels without overlayfs: the S22 series,
     # S23 FE, A25, A33, A53) has the image's own apex folder mounted at this path, so the bind
     # was left out and the guest's system_server died in its APEX scan on One UI's modules the
     # image does not have ("Unable to parse: /system/apex/com.android.bt.apex": every switch
     # with guest root on, A33 36686a70 and 7b1d653e, S22 Ultra 5172a6c3, 0.4.85 to 0.4.92).
-    if [ "$(stat -c %d:%i "$ROOTFS/system/apex" 2>/dev/null)" != "$(stat -c %d:%i /system/apex 2>/dev/null)" ]; then
+    elif [ "$(stat -c %d:%i "$ROOTFS/system/apex" 2>/dev/null)" != "$(stat -c %d:%i /system/apex 2>/dev/null)" ]; then
         if mount | grep -q "$ROOTFS/system/apex "; then
             echo "Host APEX files: One UI's /system/apex bound over the image's own folder (guest root's copy of the system top level)"
         fi
@@ -8191,6 +8333,64 @@ if [ "$VK_HIDL_OV" = 1 ] && [ -f "$GLD" ]; then
             echo "Guest linker config: added HIDL VaultKeeper libs to com_android_bt namespace"
         else
             echo "!!! WARNING: could not bind VaultKeeper-patched ld.config.guest.txt onto $GLD"
+        fi
+    fi
+fi
+# When com.android.nfcservices is registered as a guest-only APEX, host ld.config.txt
+# lacks its namespace; define com_android_nfcservices in [system], [unrestricted] and [isolated]
+# so NfcNciApex resolves libnfc_nci_jni.so from /apex/com.android.nfcservices/${LIB}.
+if $BB grep -q '^com\.android\.nfcservices|' "$ROOTFS/apex/oneos-guest-apexes" 2>/dev/null && [ -f "$GLD" ]; then
+    if [ ! -f "$STAGE/ld.config.guest.txt" ]; then
+        cp "$GLD" "$STAGE/ld.config.guest.txt"
+    fi
+    if ! grep -q 'namespace\.com_android_nfcservices\.' "$STAGE/ld.config.guest.txt" 2>/dev/null; then
+        if $BB awk '
+BEGIN { in_sec = 0; added = 0 }
+/^\[/ {
+    in_sec = ($0 == "[system]" || $0 == "[unrestricted]" || $0 == "[isolated]")
+    print
+    next
+}
+in_sec && /^additional\.namespaces *=/ {
+    line = $0
+    if (index(line, "com_android_nfcservices") == 0) {
+        if (line ~ /=[[:space:]]*$/) line = line "com_android_nfcservices"
+        else line = line ",com_android_nfcservices"
+    }
+    print line
+    links = "default"
+    if (index(line, "com_android_i18n") > 0) links = links ",com_android_i18n"
+    if (index(line, "com_android_art") > 0) links = links ",com_android_art"
+    if (index(line, "com_android_os_statsd") > 0) links = links ",com_android_os_statsd"
+    print "namespace.com_android_nfcservices.isolated = true"
+    print "namespace.com_android_nfcservices.visible = true"
+    print "namespace.com_android_nfcservices.search.paths = /apex/com.android.nfcservices/${LIB}"
+    print "namespace.com_android_nfcservices.permitted.paths = /apex/com.android.nfcservices/${LIB}"
+    print "namespace.com_android_nfcservices.permitted.paths += /system/${LIB}"
+    print "namespace.com_android_nfcservices.permitted.paths += /system_ext/${LIB}"
+    print "namespace.com_android_nfcservices.links = " links
+    print "namespace.com_android_nfcservices.link.default.shared_libs = libaaudio.so:libbinder_ndk.so:libc.so:libdl.so:liblog.so:libm.so:libvndksupport.so:libz.so:libdl_android.so"
+    if (index(line, "com_android_i18n") > 0) print "namespace.com_android_nfcservices.link.com_android_i18n.shared_libs = libandroidicu.so"
+    if (index(line, "com_android_art") > 0) print "namespace.com_android_nfcservices.link.com_android_art.shared_libs = libnativehelper.so"
+    if (index(line, "com_android_os_statsd") > 0) print "namespace.com_android_nfcservices.link.com_android_os_statsd.shared_libs = libstatssocket.so"
+    added++
+    next
+}
+{ print }
+END { exit (added == 0) }
+' "$STAGE/ld.config.guest.txt" > "$STAGE/ld.config.guest.txt.nfc" &&
+           $BB mv "$STAGE/ld.config.guest.txt.nfc" "$STAGE/ld.config.guest.txt"; then
+            $BB umount -l "$GLD" 2>/dev/null || true
+            chmod 644 "$STAGE/ld.config.guest.txt"
+            $BB chcon "$(ls -Z "$GLD" | $BB awk '{print $1}')" "$STAGE/ld.config.guest.txt" 2>/dev/null || true
+            if $BB mount --bind "$STAGE/ld.config.guest.txt" "$GLD"; then
+                echo "Guest linker config: added com_android_nfcservices namespace"
+            else
+                echo "!!! WARNING: could not bind nfcservices-patched ld.config.guest.txt onto $GLD"
+            fi
+        else
+            rm -f "$STAGE/ld.config.guest.txt.nfc"
+            echo "!!! WARNING: could not inject com_android_nfcservices into $STAGE/ld.config.guest.txt"
         fi
     fi
 fi
@@ -9449,7 +9649,9 @@ fi
 # After the Google services step (oneui8test9 S22 5bcb40c9: made before it, the farm turned the image's
 # product/priv-app/GmsCore into a bind and that step refused to start the guest); farm_dir binds the
 # entries back recursively, so GmsCore keeps the APK bound over it.
-if [ "$A17_ON_A16" = 1 ] && [ "${ONEOS_GUEST_NFC_APP:-1}" = 1 ] && [ ! -e /apex/com.android.nfcservices ]; then
+if $BB grep -q '^com\.android\.nfcservices|' "$ROOTFS/apex/oneos-guest-apexes" 2>/dev/null; then
+    echo "NFC app: registered via guest APEX com.android.nfcservices (/apex/oneos-guest-apexes)"
+elif [ "$A17_ON_A16" = 1 ] && [ "${ONEOS_GUEST_NFC_APP:-1}" = 1 ] && [ ! -e /apex/com.android.nfcservices ]; then
     NM="$ROOTFS/apex/com.android.nfcservices"
     # On the system partition (oneui8test10 S22 40176409: from product/priv-app its JNI library could not load
     # libaconfig_storage_read_api_cc.so, a system library a product app's namespace does not reach).

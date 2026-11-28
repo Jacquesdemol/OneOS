@@ -405,11 +405,90 @@ def test_storage_bridge_patcher() -> None:
         assert subprocess.run([sys.executable, str(bridge), str(root)], capture_output=True, text=True, check=True).stdout.strip() == ""
 
 
+def test_guest_apex_overlay_patcher() -> None:
+    patcher = ROOT / "switcher/patches/guest_apex_overlay.py"
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        pm = root / "smali_classes2/com/android/server/pm"
+        pm.mkdir(parents=True, exist_ok=True)
+        impl = pm / "ApexManager$ApexManagerImpl.smali"
+        impl.write_text(
+            ".class public Lcom/android/server/pm/ApexManager$ApexManagerImpl;\n"
+            ".super Lcom/android/server/pm/ApexManager;\n"
+            ".method public getActiveApexInfos()Ljava/util/List;\n"
+            "    .locals 7\n"
+            "    invoke-virtual {p0}, Lcom/android/server/pm/ApexManager$ApexManagerImpl;->waitForApexService()Landroid/apex/IApexService;\n"
+            "    move-result-object v2\n"
+            "    invoke-interface {v2}, Landroid/apex/IApexService;->getActivePackages()[Landroid/apex/ApexInfo;\n"
+            "    move-result-object v2\n"
+            "    return-object v0\n"
+            ".end method\n"
+            ".method public getAllApexInfos()[Landroid/apex/ApexInfo;\n"
+            "    .locals 2\n"
+            "    invoke-virtual {p0}, Lcom/android/server/pm/ApexManager$ApexManagerImpl;->waitForApexService()Landroid/apex/IApexService;\n"
+            "    move-result-object p0\n"
+            "    invoke-interface {p0}, Landroid/apex/IApexService;->getAllPackages()[Landroid/apex/ApexInfo;\n"
+            "    move-result-object p0\n"
+            "    return-object p0\n"
+            ".end method\n"
+        )
+        r = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True, check=True)
+        assert r.stdout.strip() == "smali_classes2"
+        helper = pm / "OneOSGuestApex.smali"
+        assert helper.is_file()
+        helper_txt = helper.read_text()
+        assert "/apex/oneos-guest-apexes" in helper_txt
+        assert "IApexService" not in helper_txt
+        impl_txt = impl.read_text()
+        assert "OneOSGuestApex;->mergeActiveApexInfos([Landroid/apex/ApexInfo;)[Landroid/apex/ApexInfo;" in impl_txt
+        assert "OneOSGuestApex;->mergeApexInfos([Landroid/apex/ApexInfo;)[Landroid/apex/ApexInfo;" in impl_txt
+        r2 = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True, check=True)
+        assert r2.stdout.strip() == ""
+
+
+def test_guest_apex_linker_and_wiring() -> None:
+    gp = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
+    assert "guest_apex_overlay" in (ROOT / "scripts/make-overlays.sh").read_text()
+    assert "stage_guest_only_apexes" in gp
+    assert "/apex/oneos-guest-apexes" in gp
+    assert gp.index("oneos-guest-apexes") < gp.index("NfcNci")
+
+    m = re.search(
+        r"namespace\\\.com_android_nfcservices\\\..*?if \$BB awk '\n(.*?)\n' \"\$STAGE/ld\.config\.guest\.txt\"",
+        gp,
+        re.DOTALL,
+    )
+    assert m, "could not extract nfcservices ld.config awk program from guest_prepare.sh"
+    awk_src = m.group(1)
+
+    with tempfile.TemporaryDirectory() as td:
+        gld = Path(td) / "ld.config.txt"
+        gld.write_text(
+            "[system]\n"
+            "additional.namespaces = com_android_art,com_android_bt,com_android_i18n,com_android_os_statsd\n"
+            "[vendor]\n"
+            "additional.namespaces = com_android_art\n"
+            "[unrestricted]\n"
+            "additional.namespaces = com_android_art,com_android_i18n,com_android_os_statsd\n"
+            "[isolated]\n"
+            "additional.namespaces = com_android_art,com_android_i18n\n"
+        )
+        res = subprocess.run([BB, "awk", awk_src, str(gld)], capture_output=True, text=True, check=True)
+        out = res.stdout
+        assert out.count("namespace.com_android_nfcservices.isolated = true") == 3
+        assert "namespace.com_android_nfcservices.search.paths = /apex/com.android.nfcservices/${LIB}" in out
+        # [vendor] must not receive com_android_nfcservices
+        vendor_block = out.split("[vendor]\n", 1)[1].split("[unrestricted]\n", 1)[0]
+        assert "com_android_nfcservices" not in vendor_block
+
+
 def main() -> int:
     tests = [
         test_rtts_patcher,
         test_sem_featureutil_and_sw_hotword_patchers,
         test_storage_bridge_patcher,
+        test_guest_apex_overlay_patcher,
+        test_guest_apex_linker_and_wiring,
         test_ld_config_awk,
         test_return_ip_rule_norm,
         test_wired_fixes,
