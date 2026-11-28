@@ -810,6 +810,8 @@ if [ "${ONEOS_GUEST_SEC_IMS:-0}" = 1 ]; then
     # 260 crashes in 10 minutes with a dump each, three cores busy, the phone throttling).
     elif grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
         sec_ims_off "this system is a One UI image with its own Samsung IMS"
+    elif [ "$A17_ON_A16" = 1 ] && [ "$INFINITYX_A16_IMAGE" = 1 ]; then
+        sec_ims_off "cross-SDK Samsung IMS (SDK 36 -> SDK 37) disabled on Infinity-X"
     # A Wi-Fi-only Galaxy (Tab S9 FE SM-X510: ro.radio.noril=yes, ro.carrier=wifi-only, no rild or
     # libsec-ril.so) has no modem for IMS to reach; the guest's com.sec.imsservice still bound and died in
     # a loop (NoSuchFieldError Build$VERSION.SEM_INT under OxygenOS 16, about one crash a second).
@@ -1791,6 +1793,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 $BB chcon -R u:object_r:system_file:s0 "$OV/up/etc" 2>/dev/null
             echo "Features from my_product:$MPF"
         fi
+        VNDK_SAVED=$VNDK_NEED
         vndk_fragment "$OV/up" || echo "VINTF: could not write the vendor-ndk fragment on the overlay"
         if [ $SAMCAM = 1 ] && ! samcam_mountpoints "$OV/up" sysext; then
             SAMCAM=0; echo "Samsung Camera in the guest: off (no room for its mount points on the overlay's tmpfs)"
@@ -1876,8 +1879,8 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
         # died on One UI's system_ext APEXes ("Unable to parse: /system_ext/apex/com.android.vndk.
         # v31.apex"). Without overlayfs: system_ext's top level copied on the stage's tmpfs
         # (folders, empty files, links), each entry bound from the image, plus the apex mount
-        # point. Signal poll (oneos-telephony.jar), Tab S9 FE cam compat, and my_product features
-        # are added via farm_dir sub-farms; hwservicemanager / IMS / Samsung Camera mount points
+        # point. Signal poll (oneos-telephony.jar), Tab S9 FE cam compat, my_product features,
+        # and hwservicemanager are added via farm_dir sub-farms; IMS / Samsung Camera mount points
         # stay off without overlayfs.
         if [ ! -d "$GUEST_SYSTEM_EXT/apex" ] && [ -d /system_ext/apex ] && ! mount | grep -q " $GUEST_SYSTEM_EXT type overlay"; then
             FARM="$OV/farm"; FORIG="$OV/orig"; fok=1; fn=0
@@ -1977,12 +1980,23 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 SAMCAM=0; echo "Samsung Camera in the guest: off (bind-mount onto $GUEST_SYSTEM_EXT failed)"
             fi
         fi
+        if [ "$HWSM" = 1 ] && [ ! -f "$GUEST_SYSTEM_EXT/bin/hwservicemanager" ] &&
+           [ -d "$GUEST_SYSTEM_EXT/bin" ] && [ -f "$OV/up/bin/hwservicemanager" ] &&
+           ! mount | grep -q " $GUEST_SYSTEM_EXT type overlay"; then
+            if farm_dir "$GUEST_SYSTEM_EXT/bin" "$STAGE/sysext_bin_farm" hwservicemanager &&
+               $BB mount --bind "$OV/up/bin/hwservicemanager" "$GUEST_SYSTEM_EXT/bin/hwservicemanager"; then
+                echo "HIDL: bound hwservicemanager marker into system_ext/bin (no overlayfs)"
+            fi
+        fi
         if [ $HWSM = 1 ]; then
             if [ -f "$GUEST_SYSTEM_EXT/bin/hwservicemanager" ]; then
                 echo "HIDL: the guest sees system_ext/bin/hwservicemanager (an empty file; One UI's hwservicemanager $(pidof hwservicemanager) answers) for this phone's HIDL-only $HWSM_WHY"
             else
                 echo "!!! HIDL: no system_ext/bin/hwservicemanager in the guest; it will not find this phone's HIDL-only $HWSM_WHY"
             fi
+        fi
+        if ! mount | grep -q " $GUEST_SYSTEM_EXT type overlay"; then
+            VNDK_NEED=$VNDK_SAVED
         fi
     fi
     # No overlay of ours on system_ext (or an earlier prepare's): the vendor-ndk version goes into
@@ -8218,7 +8232,8 @@ bind_host_app() {
     # and SystemUI crash-looped (no status bar, quick settings or navigation).
     # Then One UI's updated copy (/data/app, the same package and signer), bound
     # over the system one in a private folder.
-    a=$(ls "$1"/*.apk 2>/dev/null | head -n 1)
+    a="$1/$(basename "$1").apk"
+    [ -f "$a" ] || a=$(ls "$1"/*.apk 2>/dev/null | head -n 1)
     if [ -n "$a" ] && [ "$($BB head -c 2 "$a" 2>/dev/null)" = PK ] && [ "$($BB stat -c %s "$a" 2>/dev/null || echo 0)" -gt 65536 ] &&
        $BB unzip -l "$a" AndroidManifest.xml >/dev/null 2>&1; then
         $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
@@ -9491,7 +9506,7 @@ if [ -f "$STAGE/PermissionController_patched.apk" ]; then
         $BB umount -l "$PERM_APK" 2>/dev/null || true
         $BB mount --bind "$STAGE/PermissionController_patched.apk" "$PERM_APK" 2>/dev/null && echo "Bound PermissionController_patched.apk (late) -> $PERM_APK"
     done
-elif $BB grep -q ' com.android.permission ' "$STAGE/payload_loops" 2>/dev/null ||
+elif $BB grep -q '^com.android.permission ' "$STAGE/payload_loops" 2>/dev/null ||
      grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
     echo "PermissionController: guest permission payload or One UI platform present; PermissionController_patched.apk not needed"
 else
