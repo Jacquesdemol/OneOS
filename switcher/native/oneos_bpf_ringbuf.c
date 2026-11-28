@@ -12,7 +12,7 @@
  *                                                    exit 0 also when the path already exists (left alone)
  *   oneos_bpf_ringbuf remove <pinned path>           unlinks the pin (the caller removes only its own)
  *
- * The pin gets mode 0660, owner root:system and the SELinux label of its folder's other maps.
+ * The pin gets mode 0660, owner root:net_bw_acct (0:3007) and the SELinux label of its folder's other maps.
  *
  *   oneos_bpf_ringbuf alias <existing ring buffer pin> <pinned path>
  *                                                    pins a ring buffer One UI already has at the new path
@@ -114,13 +114,13 @@ static int open_fscreate(void) {
 /*
  * Pin BPF fd at path with SELinux context applied at creation time via fscreate,
  * since Linux 5.10 bpffs rejects post-creation setxattr(..., "security.selinux", ...) with EOPNOTSUPP.
- * Ownership/mode match host bpfloader: root:net_bw_acct (0:1006) 0660 for maps, root:root (0:0) 0440 for progs.
+ * Ownership/mode match host bpfloader: root:net_bw_acct (0:3007) 0660 for maps, root:root (0:0) 0440 for progs.
  */
 static int pin_bpf_object(const char *path, int fd, int is_prog, mode_t mode) {
     char label[256];
     ssize_t label_len = -1;
     uid_t uid = 0;
-    gid_t gid = is_prog ? 0 : 1006;
+    gid_t gid = is_prog ? 0 : 3007;
     int have_label = (resolve_pin_label(path, is_prog, label, sizeof(label), &label_len) == 0);
 
     int fs_fd = -1;

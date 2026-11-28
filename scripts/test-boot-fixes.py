@@ -307,8 +307,10 @@ def test_wired_fixes() -> None:
     bpf_c = (ROOT / "switcher/native/oneos_bpf_ringbuf.c").read_text()
     assert "/proc/thread-self/attr/fscreate" in bpf_c
     assert bpf_c.index("open_fscreate") < bpf_c.index("sys_bpf(BPF_OBJ_PIN")
-    assert "gid = is_prog ? 0 : 1006" in bpf_c
+    assert "gid = is_prog ? 0 : 3007" in bpf_c
     assert "(size_t)label_len + 1" in bpf_c
+    assert "Zygote:E zygote64:W linker:F art:E" in sw
+    assert "BIO_FP_SRC" in gp
 
     build_sh = (ROOT / "switcher/native/build.sh").read_text()
     assert "zig cc -target aarch64-linux-musl -static" in build_sh

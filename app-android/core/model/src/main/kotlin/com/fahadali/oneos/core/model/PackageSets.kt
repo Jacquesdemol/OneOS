@@ -1075,7 +1075,7 @@ object PackageSets {
      * Daily set: guarded services (with AOSP storage bridge), oplus-services, framework (with One UI 8 camera codes
      * variant toggled via ONEOS_A16_CAMERA=1, off by default), telephony-common (SMSC, error-66 & QoS compat), native
      * camera client library, guest vold as gvld, IMS backoff, AOSP signal poll, guest app, status bar RRO, A17
-     * connectivity native library for One UI 8's tethering module, apex requirements, and 32 APEX payloads.
+     * connectivity native library for One UI 8's tethering module, apex requirements, and 34 APEX payloads.
      */
     val INFINITYX_A16 = PackageSet(
         id = ID_INFINITYX_A16,
@@ -1099,10 +1099,10 @@ object PackageSets {
             PackageFile(GUEST_APP, FileRole.GUEST_APP),
             PackageFile("OneOSPixelStatusBar.apk", FileRole.RRO),
             PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX),
-        ) + (COMMON_PAYLOADS + listOf("bt", "nfcservices", "telephonycore", "gmssystem") + A16_EXTRA_PAYLOADS).distinct()
+        ) + (COMMON_PAYLOADS + listOf("bt", "nfcservices", "telephonycore", "gmssystem", "npumanager", "webapp") + A16_EXTRA_PAYLOADS).distinct()
             .map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) },
         omitted = listOf(TETHERING, CELLBROADCAST),
-        approxBytes = 660_185_212L,
+        approxBytes = 672_067_887L,
         hasReturnApp = true,
     )
 

@@ -1888,6 +1888,16 @@ if ! in_image /system/framework/framework-telecom.jar; then
     EXTRA="$EXTRA telephonycore conscrypt profiling"
     echo "no platform framework-telecom.jar: also the image's $EXTRA"
 fi
+# Android 17 images (including non-OneUI ROMs like Infinity-X) can carry npumanager and webapp
+# APEXes that One UI 8/9.0 hosts lack; SystemServiceRegistry preloads their FrameworkInitializers.
+APEX_LS=$("$DEBUGFS" -R "ls /system/apex" "$IMG" 2>/dev/null || true)
+for mod in npumanager webapp; do
+    case " $EXTRA " in *" $mod "*) continue ;; esac
+    if printf '%s\n' "$APEX_LS" | grep -Eq "(^|[[:space:]/])com\.(google\.)?android\.${mod}(\.|_)"; then
+        EXTRA="$EXTRA $mod"
+        echo "image carries $mod APEX: also extracting ${mod}_payload.img"
+    fi
+done
 for name in art i18n runtime sdkext nfcservices tethering crashrecovery cellbroadcast \
             extservices permission wifi appsearch mediaprovider adservices rkpd \
             healthfitness ondevicepersonalization configinfrastructure bt $EXTRA; do

@@ -1060,14 +1060,18 @@ SINCE=$(cat "$S/session_start_epoch" 2>/dev/null)
         "$(pidof system_server 2>/dev/null || true)" \
         "$(pidof zygote64 2>/dev/null || true)" \
         "$(pidof surfaceflinger 2>/dev/null || true)"
-    printf '\n=== Fatal Logcat (AndroidRuntime/SystemServer/DEBUG) ===\n'
+    printf '\n=== Fatal Logcat (AndroidRuntime/SystemServer/Zygote/linker/art/DEBUG) ===\n'
     if [ -n "$SINCE" ]; then
         timeout 10 logcat -d -b crash,system,main -v threadtime -T "$SINCE" \
-            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E ConnectivityServiceInitializer:E DEBUG:F libc:F 2>/dev/null
+            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E ConnectivityServiceInitializer:E Zygote:E zygote64:W linker:F art:E DEBUG:F libc:F 2>/dev/null
     else
         timeout 10 logcat -d -b crash,system,main -v threadtime -t 500 \
-            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E ConnectivityServiceInitializer:E DEBUG:F libc:F 2>/dev/null
+            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E ConnectivityServiceInitializer:E Zygote:E zygote64:W linker:F art:E DEBUG:F libc:F 2>/dev/null
     fi | tail -c 45056
+    if [ -z "$(pidof zygote64 2>/dev/null || true)" ] && [ -s "$S/data/odrefresh.log" ]; then
+        printf '\n=== Guest odrefresh.log (tail) ===\n'
+        tail -n 20 "$S/data/odrefresh.log" 2>/dev/null | tail -c 4096
+    fi
     printf '\n=== Recent Guest Tombstones ===\n'
     if [ -d "$S/data/tombstones" ]; then
         for tb in $(ls -t "$S/data/tombstones" 2>/dev/null | head -n 2); do

@@ -1957,10 +1957,38 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                     fi
                 fi
                 MPF_FILE="$OV/up/etc/permissions/oneos-my-product-features.xml"
-                if [ -f "$MPF_FILE" ] && [ -d "$GUEST_SYSTEM_EXT/etc/permissions" ]; then
-                    if farm_dir "$GUEST_SYSTEM_EXT/etc/permissions" "$STAGE/sysext_permissions_farm" oneos-my-product-features.xml &&
-                       $BB mount --bind "$MPF_FILE" "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml"; then
-                        echo "Features from my_product: bound into system_ext/etc/permissions (no overlayfs)"
+                SE_PERM_NAMES=""
+                [ -f "$MPF_FILE" ] && SE_PERM_NAMES="$SE_PERM_NAMES oneos-my-product-features.xml"
+                BIO_FP_SRC="$STAGE/bio_features_ov/up/etc/permissions/android.hardware.fingerprint.xml"
+                BIO_FACE_SRC="$STAGE/bio_features_ov/up/etc/permissions/android.hardware.biometrics.face.xml"
+                BIO_ADD_FP=0; BIO_ADD_FACE=0
+                if [ "$BIO_FEATURES" = 1 ] && [ ! -e "$ROOTFS/system/etc/permissions/android.hardware.fingerprint.xml" ]; then
+                    if [ -f "$BIO_FP_SRC" ] && [ ! -e "$GUEST_SYSTEM_EXT/etc/permissions/android.hardware.fingerprint.xml" ]; then
+                        SE_PERM_NAMES="$SE_PERM_NAMES android.hardware.fingerprint.xml"
+                        BIO_ADD_FP=1
+                    fi
+                    if [ -f "$BIO_FACE_SRC" ] && [ ! -e "$GUEST_SYSTEM_EXT/etc/permissions/android.hardware.biometrics.face.xml" ] &&
+                       [ ! -e "$ROOTFS/system/etc/permissions/android.hardware.biometrics.face.xml" ]; then
+                        SE_PERM_NAMES="$SE_PERM_NAMES android.hardware.biometrics.face.xml"
+                        BIO_ADD_FACE=1
+                    fi
+                fi
+                if [ -n "$SE_PERM_NAMES" ] && [ -d "$GUEST_SYSTEM_EXT/etc/permissions" ]; then
+                    if farm_dir "$GUEST_SYSTEM_EXT/etc/permissions" "$STAGE/sysext_permissions_farm" $SE_PERM_NAMES; then
+                        if [ -f "$MPF_FILE" ] &&
+                           $BB mount --bind "$MPF_FILE" "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml"; then
+                            echo "Features from my_product: bound into system_ext/etc/permissions (no overlayfs)"
+                        fi
+                        BIO_BOUND=0
+                        if [ "$BIO_ADD_FP" = 1 ] &&
+                           $BB mount --bind "$BIO_FP_SRC" "$GUEST_SYSTEM_EXT/etc/permissions/android.hardware.fingerprint.xml"; then
+                            BIO_BOUND=1
+                        fi
+                        if [ "$BIO_ADD_FACE" = 1 ] &&
+                           $BB mount --bind "$BIO_FACE_SRC" "$GUEST_SYSTEM_EXT/etc/permissions/android.hardware.biometrics.face.xml"; then
+                            BIO_BOUND=1
+                        fi
+                        [ "$BIO_BOUND" = 1 ] && echo "Biometric features: bound into system_ext/etc/permissions (no overlayfs)"
                     fi
                 fi
             else

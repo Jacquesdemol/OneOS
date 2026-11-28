@@ -10,12 +10,14 @@ build/
 !packages/infinityx-a16/media.swcodec_payload.img
 !packages/infinityx-a16/media_payload.img
 !packages/infinityx-a16/neuralnetworks_payload.img
+!packages/infinityx-a16/npumanager_payload.img
 !packages/infinityx-a16/os.statsd_payload.img
 !packages/infinityx-a16/resolv_payload.img
 !packages/infinityx-a16/scheduling_payload.img
 !packages/infinityx-a16/tzdata_payload.img
 !packages/infinityx-a16/uprobestats_payload.img
 !packages/infinityx-a16/uwb_payload.img
+!packages/infinityx-a16/webapp_payload.img
 switcher/keystore/
 # Signing material lives outside the repository (~/.oneos-release).
 *.jks
