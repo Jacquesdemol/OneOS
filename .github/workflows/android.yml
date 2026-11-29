@@ -84,13 +84,97 @@ jobs:
 
       - name: Locate & inspect built APK
         run: |
-          APK_PATH=$(find app-android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          echo "Built APK: $APK_PATH"
-          ls -lh "$APK_PATH"
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/unsigned_apk" dist/apk
+          mkdir -p "$RUNNER_TEMP/unsigned_apk" dist/apk
+          while IFS= read -r -d '' apk; do
+            echo "Built APK: $apk"
+            ls -lh "$apk"
+            cp "$apk" "$RUNNER_TEMP/unsigned_apk/"
+          done < <(find app-android/app/build/outputs/apk -type f -name "*.apk" -print0)
+          if [ -z "$(ls -A "$RUNNER_TEMP/unsigned_apk")" ]; then
+            echo "::error::No APK files found under app-android/app/build/outputs/apk"
+            exit 1
+          fi
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AGY_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.AGY_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.AGY_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AGY_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "${KEYSTORE_BASE64:-}" ] || missing+=("AGY_KEYSTORE_BASE64")
+          [ -n "${STORE_PASSWORD:-}" ] || missing+=("AGY_KEYSTORE_PASSWORD")
+          [ -n "${KEY_PASSWORD:-}" ] || missing+=("AGY_KEY_PASSWORD")
+          [ -n "${KEY_ALIAS:-}" ] || missing+=("AGY_KEY_ALIAS")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Signing secrets not configured: ${missing[*]}. Configure all required repository secrets before running this workflow."
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/signing"
+          chmod 700 "$RUNNER_TEMP/signing"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$RUNNER_TEMP/signing/agy-release.jks"
+          chmod 600 "$RUNNER_TEMP/signing/agy-release.jks"
+          if [ ! -s "$RUNNER_TEMP/signing/agy-release.jks" ]; then
+            echo "::error::Decoded keystore at $RUNNER_TEMP/signing/agy-release.jks is empty or invalid."
+            exit 1
+          fi
+
+      - name: Sign and verify APKs
+        env:
+          STORE_PASSWORD: ${{ secrets.AGY_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.AGY_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AGY_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER="$(command -v apksigner || true)"
+          fi
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in $SDK_DIR/build-tools or PATH."
+            exit 1
+          fi
+          echo "Using apksigner: $APKSIGNER"
+
+          rm -rf dist/apk
+          mkdir -p dist/apk
+          signed_count=0
+          for unsigned_apk in "$RUNNER_TEMP/unsigned_apk"/*.apk; do
+            [ -f "$unsigned_apk" ] || continue
+            apk_name="$(basename "$unsigned_apk")"
+            signed_apk="dist/apk/${apk_name}"
+            echo "Signing ${apk_name}..."
+            "$APKSIGNER" sign \
+              --ks "$RUNNER_TEMP/signing/agy-release.jks" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:STORE_PASSWORD \
+              --key-pass env:KEY_PASSWORD \
+              --out "$signed_apk" \
+              "$unsigned_apk"
+            "$APKSIGNER" verify --verbose "$signed_apk"
+            signed_count=$((signed_count + 1))
+          done
+
+          if [ "$signed_count" -eq 0 ]; then
+            echo "::error::No APKs were signed."
+            exit 1
+          fi
+          ls -lh dist/apk/
 
       - name: Upload OneOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-debug-apk
-          path: app-android/app/build/outputs/apk/**/*.apk
+          path: dist/apk/*.apk
           if-no-files-found: error
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/unsigned_apk"
