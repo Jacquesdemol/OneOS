@@ -452,6 +452,8 @@ def test_guest_apex_linker_and_wiring() -> None:
     assert "stage_guest_only_apexes" in gp
     assert "/apex/oneos-guest-apexes" in gp
     assert gp.index("oneos-guest-apexes") < gp.index("NfcNci")
+    assert "${_ga_mod}|/system/apex/${_ga_fn}|/system/apex/${_ga_fn}|${_ga_vc}" in gp
+    assert "${_ga_mod}|/apex/${_ga_mod}|" not in gp
 
     m = re.search(
         r"namespace\\\.com_android_nfcservices\\\..*?if \$BB awk '\n(.*?)\n' \"\$STAGE/ld\.config\.guest\.txt\"",

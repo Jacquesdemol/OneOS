@@ -7860,7 +7860,9 @@ stage_guest_only_apexes() {
         [ -d "$ROOTFS/apex/$_ga_mod" ] || continue
         _ga_fn=$(find_guest_system_apex_file "$_ga_src" "$_ga_mod") || continue
         _ga_vc=$(guest_apex_manifest_version "$ROOTFS/apex/$_ga_mod")
-        _ga_rows="${_ga_rows}${_ga_mod}|/apex/${_ga_mod}|/system/apex/${_ga_fn}|${_ga_vc}
+        # modulePath must point to the .apex/.capex package file (not the mounted /apex/<mod> dir);
+        # InstallPackageHelper.scanApexPackages parses modulePath via PackageParser2.
+        _ga_rows="${_ga_rows}${_ga_mod}|/system/apex/${_ga_fn}|/system/apex/${_ga_fn}|${_ga_vc}
 "
         _ga_files="$_ga_files $_ga_fn"
     done < "$STAGE/payload_loops"
