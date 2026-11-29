@@ -117,10 +117,94 @@ jobs:
 
           mkdir -p "$RUNNER_TEMP/signing"
           chmod 700 "$RUNNER_TEMP/signing"
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$RUNNER_TEMP/signing/agy-release.jks"
-          chmod 600 "$RUNNER_TEMP/signing/agy-release.jks"
-          if [ ! -s "$RUNNER_TEMP/signing/agy-release.jks" ]; then
-            echo "::error::Decoded keystore at $RUNNER_TEMP/signing/agy-release.jks is empty or invalid."
+          KS_PATH="$RUNNER_TEMP/signing/agy-release.jks"
+          export KS_PATH
+
+          python3 - <<'PY'
+          import base64
+          import gzip
+          import os
+          import re
+          import sys
+
+          raw = os.environ.get("KEYSTORE_BASE64", "")
+          ks_path = os.environ["KS_PATH"]
+
+          lines = [ln for ln in raw.splitlines() if not ln.strip().startswith("-----")]
+          cleaned = re.sub(r"\s+", "", "".join(lines))
+          if not cleaned:
+              print("::error::AGY_KEYSTORE_BASE64 is empty after trimming whitespace.", file=sys.stderr)
+              sys.exit(1)
+
+          def decode_b64(text: str) -> bytes:
+              text = text.replace("-", "+").replace("_", "/")
+              rem = len(text) % 4
+              if rem:
+                  text += "=" * (4 - rem)
+              return base64.b64decode(text, validate=True)
+
+          try:
+              data = decode_b64(cleaned)
+          except Exception as exc:
+              print(f"::error::AGY_KEYSTORE_BASE64 is not valid Base64 ({exc.__class__.__name__}).", file=sys.stderr)
+              sys.exit(1)
+
+          if data.startswith(b"\x1f\x8b"):
+              data = gzip.decompress(data)
+          elif len(data) >= 16 and all(32 <= b <= 126 or b in (9, 10, 13) for b in data[:64]):
+              try:
+                  inner = re.sub(r"\s+", "", data.decode("ascii"))
+                  inner_bytes = decode_b64(inner)
+                  if inner_bytes.startswith(b"\xfe\xed\xfe\xed") or inner_bytes.startswith(b"\x30"):
+                      data = inner_bytes
+              except Exception:
+                  pass
+
+          with open(ks_path, "wb") as f:
+              f.write(data)
+          os.chmod(ks_path, 0o600)
+
+          n = len(data)
+          if n == 0:
+              print("::error::Decoded keystore is 0 bytes.", file=sys.stderr)
+              sys.exit(1)
+
+          if data.startswith(b"\xfe\xed\xfe\xed"):
+              fmt = "JKS"
+              if n < 12:
+                  print(f"::error::AGY_KEYSTORE_BASE64 decoded to {n} bytes (truncated JKS keystore).", file=sys.stderr)
+                  sys.exit(1)
+          elif data[0] == 0x30:
+              fmt = "PKCS12"
+              expected = None
+              if n >= 2:
+                  lb = data[1]
+                  if lb < 0x80:
+                      expected = 2 + lb
+                  elif lb == 0x81 and n >= 3:
+                      expected = 3 + data[2]
+                  elif lb == 0x82 and n >= 4:
+                      expected = 4 + ((data[2] << 8) | data[3])
+              if expected is not None and n < expected:
+                  print(
+                      f"::error::AGY_KEYSTORE_BASE64 decoded to {n} bytes, but its PKCS12 ASN.1 header expects {expected} bytes (truncated keystore). "
+                      "Re-encode the complete .jks/.p12 file cleanly (e.g. 'base64 -w 0 file.jks') and update the AGY_KEYSTORE_BASE64 secret.",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+          else:
+              fmt = "unknown"
+              print(
+                  f"::error::Decoded AGY_KEYSTORE_BASE64 ({n} bytes) is not a valid JKS or PKCS12 keystore.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          print(f"Decoded keystore ready: {n} bytes (format: {fmt})")
+          PY
+
+          if ! keytool -list -keystore "$KS_PATH" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Decoded keystore failed keytool validation (verify AGY_KEYSTORE_BASE64 integrity, AGY_KEYSTORE_PASSWORD, and AGY_KEY_ALIAS)."
             exit 1
           fi
 

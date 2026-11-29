@@ -590,9 +590,12 @@ def test_a16_infinityx_heat_and_stability() -> None:
     ret = (ROOT / "switcher/assets/return_to_oneui.sh").read_text()
     assert "siop_level.orig" in ret
 
-    # Camera remains off on infinityx-a16 (study-only P2)
+    # Option A Camera2 AOSP/GCam enabled by default on infinityx-a16 (ONEOS_A16_CAMERA=0 opts out)
     gp = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
-    assert "A16_CAM_DEF=1; [ \"$INFINITYX_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0" in gp
+    assert "A16_CAM_DEF=1\n" in gp
+    assert "[ \"$INFINITYX_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0" not in gp
+    gprops = (ROOT / "switcher/assets/guest_props.sh").read_text()
+    assert "if [ -f \"$STAGE/a16_camera_on\" ]; then" in gprops
 
     # Sync'd hashes & Google Drive share wiring
     sha_val = (ROOT / "packages/infinityx-a16/guards.txt").read_text()

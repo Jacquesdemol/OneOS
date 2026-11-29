@@ -504,8 +504,8 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     # 0.5.39: a set with framework_patched_oneui8.jar (patches/a16_camera.py: the same jar with One UI 8's
     # camera codes, switcher/patches/host_camera_oneui8.txt, read on the S22 Ultra) turns the camera on:
     # bound in place of framework_patched.jar, the image's Samsung Camera kept, config.disable_cameraservice
-    # not set (guest_props.sh reads $STAGE/a16_camera_on). ONEOS_A16_CAMERA=0 keeps it off (default 0 on
-    # Infinity-X for lean boot, toggleable with ONEOS_A16_CAMERA=1).
+    # not set (guest_props.sh reads $STAGE/a16_camera_on). Option A (AOSP Camera2 / Aperture / GCam) defaults
+    # to 1 on Infinity-X once framework_patched_oneui8.jar is present; ONEOS_A16_CAMERA=0 keeps it off.
     # 0.5.45: One UI 8.5 (S23 FE 8a093c12, A35 5434447d) is Android 16 QPR2: its cameraserver takes One UI 9.0's
     # CameraCompatibilityInfo where One UI 8 has the int, so the One UI 8 jar's calls failed there (a
     # NullPointerException on every getCameraCharacteristics; Samsung's video call engine restarted ~2,000 times).
@@ -513,7 +513,7 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     A16_OUI=$(getprop ro.build.version.oneui); case "$A16_OUI" in ''|*[!0-9]*) A16_OUI=0 ;; esac
     A16_JAR=framework_patched_oneui8.jar; A16_NAME="One UI 8"
     [ "$A16_OUI" -ge 80500 ] && A16_JAR=framework_patched_oneui85.jar && A16_NAME="One UI 8.5"
-    A16_CAM_DEF=1; [ "$INFINITYX_A16_IMAGE" = 1 ] && A16_CAM_DEF=0
+    A16_CAM_DEF=1
     if [ -f "$STAGE/$A16_JAR" ] && [ "${ONEOS_A16_CAMERA:-$A16_CAM_DEF}" = 1 ] &&
        awk -v j="$A16_JAR" '$2 == j { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then
         A16_CAMERA=1
