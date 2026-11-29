@@ -61,6 +61,15 @@
 
         </LinearLayout>
 
+        <Button
+            android:id="@+id/findings_drive"
+            style="@style/OneUI.ButtonStyleTransparent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/logs_share_drive"
+            android:visibility="gone" />
+
     </LinearLayout>
 
 </dev.oneuiproject.oneui.layout.ToolbarLayout>

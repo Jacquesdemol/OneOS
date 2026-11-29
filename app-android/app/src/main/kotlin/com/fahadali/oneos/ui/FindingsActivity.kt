@@ -92,6 +92,11 @@ class FindingsActivity : ToolbarActivity() {
             }
         }
         findViewById<Button>(R.id.findings_save).setOnClickListener { saveLauncher.launch(zip.name) }
+        findViewById<Button>(R.id.findings_drive).apply {
+            text = getString(if (isLogs) R.string.logs_share_drive else R.string.findings_share_drive)
+            visibility = View.VISIBLE
+            setOnClickListener { shareToDrive(zip) }
+        }
     }
 
     override fun onDestroy() {
@@ -99,18 +104,34 @@ class FindingsActivity : ToolbarActivity() {
         super.onDestroy()
     }
 
-    private fun share(zip: File) {
+    private fun buildShareIntent(zip: File): Intent {
         val uri = FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.findings", zip)
-        val send = Intent(Intent.ACTION_SEND)
+        return Intent(Intent.ACTION_SEND)
             .setType("application/zip")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_SUBJECT, "${getString(if (isLogs) R.string.logs_share_subject else R.string.findings_share_subject)}: ${zip.name}")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(zip.name, uri)
+            .apply { clipData = ClipData.newRawUri(zip.name, uri) }
+    }
+
+    private fun share(zip: File) {
+        val send = buildShareIntent(zip)
         try {
             startActivity(Intent.createChooser(send, getString(if (isLogs) R.string.logs_share_chooser else R.string.findings_share_chooser)))
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.findings_no_share_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareToDrive(zip: File) {
+        val send = buildShareIntent(zip).apply {
+            `package` = "com.google.android.apps.docs"
+        }
+        try {
+            startActivity(send)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.findings_no_drive_app, Toast.LENGTH_SHORT).show()
+            share(zip)
         }
     }
 

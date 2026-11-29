@@ -334,7 +334,14 @@ if [ -f $S/heat_cap.active ]; then
             hc="$hc gpu=$(cat /sys/class/kgsl/kgsl-3d0/devfreq/max_freq 2>/dev/null)/$ghw" ;;
         esac
     fi
-    rm -f $S/heat_cap.active $S/gpu_cap.active
+    if [ -f $S/siop_level.orig ] && [ -w /sys/class/power_supply/battery/siop_level ]; then
+        sov=$(cat $S/siop_level.orig 2>/dev/null)
+        case "$sov" in ''|*[!0-9]*) ;; *)
+            echo "$sov" > /sys/class/power_supply/battery/siop_level 2>/dev/null
+            hc="$hc siop_level=$(cat /sys/class/power_supply/battery/siop_level 2>/dev/null)/$sov" ;;
+        esac
+    fi
+    rm -f $S/heat_cap.active $S/gpu_cap.active $S/siop_level.orig
     echo "Heat cap: stopped, CPU policies at full clock:$hc"
 fi
 

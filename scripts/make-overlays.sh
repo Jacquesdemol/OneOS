@@ -501,6 +501,13 @@ fi
 # Prevent background software hotword microphone capture (word_detector_0 / AudioIn wakelock)
 # whenever OneOS enables debug.soundtrigger_middleware.use_mock_hal.
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_sw_hotword.py" "$WORK/services")" || exit 1
+# Prevent FingerprintService from appending fake "virtual" AIDL HAL when 0 hardware AIDL instances exist.
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_no_virtualhal.py" "$WORK/services")" || exit 1
+# Android 17 guest on Android 16 (One UI 8) host: avoid A17 adbdauth W0/W1 spin and A17 PROCPRIO layout mismatch.
+if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_adbd_wifi_legacy.py" "$WORK/services")" || exit 1
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_lmkd_procprio.py" "$WORK/services")" || exit 1
+fi
 # A dex the added OneOS classes push past 65536 method references (the Pixel 9
 # Pro XL's classes2: 65568) gets them moved to a dex of their own after the
 # last one: one jar, one class loader, so they keep their package access.

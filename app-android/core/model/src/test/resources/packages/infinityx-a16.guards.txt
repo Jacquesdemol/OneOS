@@ -10,7 +10,8 @@
 # guest local lock with Gatekeeper HAT placeholder (patches/guest_local_lock.py, guest_local_lock_hat.py); software hotword capture blocked on mock STHAL (patches/guest_no_sw_hotword.py); thermal blur kept on (patches/guest_blur_no_thermal.py)
 # telephony-common_patched.jar: SMS service centre as international number (patches/guest_smsc_international.py); SEND_SMS error 66 counted as sent (patches/guest_sms_invalid_response.py); QoS filter A16 fallback (patches/a16_connectivity_compat.py)
 # infinityx-a16 (Android 17 on One UI 8 SDK 36): services_patched.jar, framework_patched.jar and telephony-common_patched.jar with Android 16 connectivity fallbacks (patches/a16_connectivity_compat.py), ConnectivityCallListenerService stub (patches/a16_call_listener_stub.py), boot-phase attribution guard (patches/a16_boot_phase_attribution.py), and device-policy metadata init without boot image (patches/policy_metadata_init.py); One UI 8 camera codes pre-staged in framework_patched_oneui8.jar + libcamera_client_patched.so (default off via ONEOS_A16_CAMERA=0 -> config.disable_cameraservice=true)
-394b75d5871ff7e65b90ac0fc16c065c46ba30dc16841b83ad628ddf93d5b3ec  services_patched.jar
+# A17-on-A16 & boot stability patches: adbd W0/W1 legacy fallback (a16_adbd_wifi_legacy.py), A16 lmkd 4-int PROCPRIO/PROCS_PRIO (a16_lmkd_procprio.py), no fake IVirtualHal/virtual (guest_fp_no_virtualhal.py)
+04edd6d6fe25530994c4e1603f2c7c13cb9a407bab30460ac1f82a7f3d91ad99  services_patched.jar
 fd07875f8a399a1875409c5790a949dffd2f67f231f28f9cd7c385391834016b  oplus-services_patched.jar
 654dcfa788bcfde4fc539935ffbcb707a3b0c2001e31b6de27edec5afe5de404  vold_patched
 d853cfa2f60c477a5c5224cf9972665f09a733fa66e659d71f43d521589fceb7  service.incremental_patched.so

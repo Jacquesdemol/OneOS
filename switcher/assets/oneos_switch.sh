@@ -4683,8 +4683,9 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
     CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
     GMF=/sys/class/kgsl/kgsl-3d0/devfreq/max_freq
     GAF=/sys/class/kgsl/kgsl-3d0/devfreq/available_frequencies
+    SIOP=/sys/class/power_supply/battery/siop_level
     if [ $HEAT_CAP = 1 ]; then
-        echo \"# \$(date) OneOS heat cap: from 43, 46, 49 C skin asymmetric CPU (little 95/85/75%, big/prime 85/70/55%, 2 C hysteresis) + KGSL GPU 80/65% at level 2-3; charging with screen on, from 46, 50 C direct charger level 1, 2\" > \$F
+        echo \"# \$(date) OneOS heat cap: from 43, 46, 49 C skin asymmetric CPU (little 95/85/75%, big/prime 85/70/55%, 2 C hysteresis) + KGSL GPU 80/65% at level 2-3 + siop_level 80/70/50 while charging; charging with screen on, from 46/50 C direct charger or 40/42.5 C battery level 1, 2\" > \$F
         if [ \"$HOST_LOW_POWER\" = 0 ] && [ -w \$CFL ]; then
             v=\$(cat \$CFL 2>/dev/null)
             if [ -n \"\$v\" ] && [ \"\$v\" != -1 ]; then
@@ -4696,7 +4697,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         echo \"# \$(date) OneOS heat cap off (Cool down when hot): the guest thermal status only\" > \$F
     fi
     [ $GUEST_THERMAL_MAP = 1 ] && echo \"# guest thermal status from skin: NONE, LIGHT 45, MODERATE 48, SEVERE 51, the HAL status from 55 C (1 C hysteresis)\" >> \$F
-    gc=0; ghw=''
+    gc=0; ghw=''; sc=0
     [ -w \$GMF ] && [ -r \$GAF ] && ghw=\$(tr ' ' '\\n' < \$GAF 2>/dev/null | sort -rn | head -n 1)
     case \"\$ghw\" in ''|*[!0-9]*) ghw='' ;; esac
     min_hw=''; max_hw=''
@@ -4706,6 +4707,18 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         [ -z \"\$min_hw\" ] || [ \$hw -lt \$min_hw ] && min_hw=\$hw
         [ -z \"\$max_hw\" ] || [ \$hw -gt \$max_hw ] && max_hw=\$hw
     done
+    restore_siop() {
+        if [ -f $STAGE/siop_level.orig ] && [ -w \$SIOP ]; then
+            ov=\$(cat $STAGE/siop_level.orig 2>/dev/null)
+            case \"\$ov\" in ''|*[!0-9]*) ;; *) echo \$ov > \$SIOP 2>/dev/null ;; esac
+            rm -f $STAGE/siop_level.orig
+            sc=0
+            echo \" siop_level=\$(cat \$SIOP 2>/dev/null)\"
+            return 0
+        fi
+        rm -f $STAGE/siop_level.orig
+        sc=0
+    }
     full() {
         c=''
         if [ \"$HOST_LOW_POWER\" = 0 ] && [ -w \$CFL ] && [ \"\$(cat \$CFL 2>/dev/null)\" != -1 ]; then
@@ -4725,12 +4738,13 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             rm -f $STAGE/gpu_cap.active
             c=\"\$c gpu=\$(cat \$GMF 2>/dev/null)/\$ghw\"
         fi
+        c=\"\$c\$(restore_siop)\"; sc=0
         echo \"\$(date +%T) \$1: full clock:\$c\" >> \$F
     }
-    lvl=0; chl=0; first=1; tl=-1; lp=''
+    lvl=0; chl=0; bhl=0; first=1; tl=-1; lp=''
     while true; do
         if [ -f $STAGE/data/oneos_rec_stop ] || [ ! -s $STAGE/guest_mntns ]; then
-            [ \$lvl = 0 ] || full stopped
+            if [ \$lvl != 0 ] || [ -f $STAGE/siop_level.orig ]; then full stopped; fi
             echo \"# \$(date +%T) stopped (the return started, or no guest namespace record)\" >> \$F
             exit 0
         fi
@@ -4750,17 +4764,23 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         fi
         if [ -n \"\$sk\" ] && [ $HEAT_CAP = 1 ]; then
             new=\$(awk -v s=\"\$sk\" -v l=\$lvl 'BEGIN { t[1] = 43; t[2] = 46; t[3] = 49; while (l < 3 && s >= t[l + 1]) l++; while (l > 0 && s < t[l] - 2) l--; print l }')
-            # Charging with the screen on: direct charger temperature (battery/dchg_temp, 0.1 C) sets level 1 at 46 C, level 2 at 50 C (2 C hysteresis).
-            ch=0; dt=0
-            if [ \"\$(cat /sys/class/power_supply/battery/status 2>/dev/null)\" = Charging ]; then
+            # Charging with the screen on: direct charger temperature (battery/dchg_temp, 0.1 C) sets level 1 at 46 C, level 2 at 50 C (2 C hysteresis);
+            # battery thermistor (battery/temp, 0.1 C) sets level 1 at 40 C, level 2 at 42.5 C (2 C hysteresis) so non-direct USB/PD charging cools too.
+            ch=0; dt=0; bt=0; bch=0
+            bstat=\$(cat /sys/class/power_supply/battery/status 2>/dev/null)
+            if [ \"\$bstat\" = Charging ]; then
                 dt=\$(cat /sys/class/power_supply/battery/dchg_temp 2>/dev/null)
                 case \"\$dt\" in ''|*[!0-9]*) dt=0 ;; esac
+                bt=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+                case \"\$bt\" in ''|*[!0-9]*) bt=0 ;; esac
                 on=0
                 for b in /sys/class/backlight/*/brightness; do v=\$(cat \$b 2>/dev/null); case \"\$v\" in ''|0|*[!0-9]*) ;; *) on=1 ;; esac; done
                 [ \$on = 1 ] && [ \$dt -gt 0 ] && ch=\$(awk -v d=\$dt -v l=\$chl 'BEGIN { t[1] = 460; t[2] = 500; while (l < 2 && d >= t[l + 1]) l++; while (l > 0 && d < t[l] - 20) l--; print l }')
+                [ \$on = 1 ] && [ \$bt -gt 0 ] && bch=\$(awk -v d=\$bt -v l=\$bhl 'BEGIN { t[1] = 400; t[2] = 425; while (l < 2 && d >= t[l + 1]) l++; while (l > 0 && d < t[l] - 20) l--; print l }')
             fi
-            chl=\$ch
+            chl=\$ch; bhl=\$bch
             [ \$ch -gt \$new ] && new=\$ch && sk=\"\$sk (charging, direct charger \$((dt / 10)))\"
+            [ \$bch -gt \$new ] && new=\$bch && sk=\"\$sk (charging, battery \$((bt / 10)).\$((bt % 10)))\"
             if [ \"\$new\" = 0 ] && [ \$first = 1 ]; then
                 capped=''
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
@@ -4771,7 +4791,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             elif [ \"\$new\" = 0 ] && [ \$lvl != 0 ]; then
                 full \"skin \$sk C, level \$lvl to 0\"
             elif [ \"\$new\" != 0 ] && [ \"\$new\" != \$lvl ]; then
-                case \$new in 1) lpct=95; bpct=85; gpct=100 ;; 2) lpct=85; bpct=70; gpct=80 ;; *) lpct=75; bpct=55; gpct=65 ;; esac
+                case \$new in 1) lpct=95; bpct=85; gpct=100; spct=80 ;; 2) lpct=85; bpct=70; gpct=80; spct=70 ;; *) lpct=75; bpct=55; gpct=65; spct=50 ;; esac
                 c=''
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
                     hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
@@ -4797,7 +4817,35 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
                         c=\"\$c gpu=\$(cat \$GMF 2>/dev/null)/\$ghw\"
                     fi
                 fi
+                if [ \"\$bstat\" = Charging ] && [ -w \$SIOP ]; then
+                    if [ ! -f $STAGE/siop_level.orig ]; then
+                        so=\$(cat \$SIOP 2>/dev/null)
+                        case \"\$so\" in ''|*[!0-9]*) ;; *) echo \$so > $STAGE/siop_level.orig ;; esac
+                    fi
+                    so=\$(cat $STAGE/siop_level.orig 2>/dev/null)
+                    case \"\$so\" in ''|*[!0-9]*) so=100 ;; esac
+                    starget=\$spct
+                    [ \$so -lt \$starget ] && starget=\$so
+                    echo \$starget > \$SIOP 2>/dev/null && sc=\$new && c=\"\$c siop_level=\$(cat \$SIOP 2>/dev/null)/\$so\"
+                elif [ \"\$bstat\" != Charging ] && [ -f $STAGE/siop_level.orig ]; then
+                    c=\"\$c\$(restore_siop)\"; sc=0
+                fi
                 echo \"\$(date +%T) skin \$sk C, level \$lvl to \$new:\$c\" >> \$F
+            elif [ \"\$new\" != 0 ] && [ \"\$bstat\" = Charging ] && [ -w \$SIOP ] && [ \"\$sc\" != \"\$new\" ]; then
+                case \$new in 1) spct=80 ;; 2) spct=70 ;; *) spct=50 ;; esac
+                if [ ! -f $STAGE/siop_level.orig ]; then
+                    so=\$(cat \$SIOP 2>/dev/null)
+                    case \"\$so\" in ''|*[!0-9]*) ;; *) echo \$so > $STAGE/siop_level.orig ;; esac
+                fi
+                so=\$(cat $STAGE/siop_level.orig 2>/dev/null)
+                case \"\$so\" in ''|*[!0-9]*) so=100 ;; esac
+                starget=\$spct
+                [ \$so -lt \$starget ] && starget=\$so
+                echo \$starget > \$SIOP 2>/dev/null && sc=\$new
+                echo \"\$(date +%T) skin \$sk C, level \$new charging: siop_level=\$(cat \$SIOP 2>/dev/null)/\$so\" >> \$F
+            elif [ \"\$bstat\" != Charging ] && [ -f $STAGE/siop_level.orig ]; then
+                r=\$(restore_siop); sc=0
+                [ -n \"\$r\" ] && echo \"\$(date +%T) unplugged:\$r\" >> \$F
             fi
             lvl=\$new; first=0
         fi

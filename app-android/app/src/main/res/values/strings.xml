@@ -85,6 +85,8 @@
     <string name="findings_saved">Saved</string>
     <string name="findings_save_failed">Could not save the findings</string>
     <string name="findings_no_share_app">No app found to share the findings</string>
+    <string name="findings_share_drive">Send to Google Drive</string>
+    <string name="findings_no_drive_app">Google Drive is not installed; opening share sheet</string>
     <string name="findings_binary">System file, copied unchanged (no personal data)</string>
     <string name="delete">Delete</string>
 
@@ -92,6 +94,7 @@
     <string name="logs_title">Session logs</string>
     <string name="logs_share_subject">OneOS session logs</string>
     <string name="logs_share_chooser">Send the session logs to the OneOS team</string>
+    <string name="logs_share_drive">Send logs to Google Drive</string>
     <string name="logs_cat_bundle">Session logs</string>
     <string name="logs_send_title">Send the logs to the OneOS team</string>
     <string name="logs_send_summary">Tap here: Telegram opens with the report, choose OneOSReports and send. Personal data was removed; tap any file below to see what is in it.</string>

@@ -490,6 +490,121 @@ def test_guest_apex_linker_and_wiring() -> None:
     assert "setupwizard.theme ro.setupwizard.theme" in gprops
 
 
+def test_a16_infinityx_heat_and_stability() -> None:
+    adb_patch = ROOT / "switcher/patches/a16_adbd_wifi_legacy.py"
+    lmk_patch = ROOT / "switcher/patches/a16_lmkd_procprio.py"
+    fp_patch = ROOT / "switcher/patches/guest_fp_no_virtualhal.py"
+    hw_patch = ROOT / "switcher/patches/guest_no_sw_hotword.py"
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        adb = root / "smali/com/android/server/adb/AdbDebuggingManager.smali"
+        adb.parent.mkdir(parents=True, exist_ok=True)
+        adb.write_text(
+            ".class public Lcom/android/server/adb/AdbDebuggingManager;\n"
+            ".method public static wifiLifeCycleOverAdbdauthSupported()Z\n"
+            "    .locals 1\n"
+            "    const/4 v0, 0x1\n"
+            "    return v0\n"
+            ".end method\n"
+        )
+        r = subprocess.run([sys.executable, str(adb_patch), str(root)], capture_output=True, text=True, check=True)
+        assert r.stdout.strip() == "smali"
+        assert "const/4 v0, 0x0" in adb.read_text()
+        assert subprocess.run([sys.executable, str(adb_patch), str(root)], capture_output=True, text=True, check=True).stdout.strip() == ""
+
+        pl = root / "smali/com/android/server/am/ProcessList.smali"
+        pl.parent.mkdir(parents=True, exist_ok=True)
+        pl.write_text(
+            ".class public final Lcom/android/server/am/ProcessList;\n"
+            ".method public static batchSetOomAdj(Ljava/util/ArrayList;)V\n"
+            "    .locals 12\n"
+            "    :cond_2\n"
+            "    invoke-virtual {v2, v8}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, v10}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, v9}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, v4}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, v4}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    add-int/lit8 v6, v6, 0x1\n"
+            "    :cond_4\n"
+            "    invoke-static {v2, v7}, Lcom/android/server/am/ProcessList;->writeLmkd(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;)Z\n"
+            "    return-void\n"
+            ".end method\n"
+            ".method public static setOomAdj(IIIZ)V\n"
+            "    .locals 4\n"
+            "    const/16 v2, 0x18\n"
+            "    invoke-static {v2}, Ljava/nio/ByteBuffer;->allocate(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, p2}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    const/4 p1, 0x0\n"
+            "    invoke-virtual {v2, p1}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, p3}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        r = subprocess.run([sys.executable, str(lmk_patch), str(root)], capture_output=True, text=True, check=True)
+        assert r.stdout.strip() == "smali"
+        pl_txt = pl.read_text()
+        assert "const/16 v2, 0x14" in pl_txt
+        assert "if-lez v6, :cond_oneos_empty_lmk_batch" in pl_txt
+        assert pl_txt.count("invoke-virtual {v2, v4}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;") == 1
+        assert subprocess.run([sys.executable, str(lmk_patch), str(root)], capture_output=True, text=True, check=True).stdout.strip() == ""
+
+        fp = root / "smali/com/android/server/biometrics/sensors/fingerprint/FingerprintService.smali"
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text(
+            ".class public Lcom/android/server/biometrics/sensors/fingerprint/FingerprintService;\n"
+            ".method public static getDeclaredInstances()[Ljava/lang/String;\n"
+            "    .locals 4\n"
+            "    const-string/jumbo v1, \"virtual\"\n"
+            "    invoke-static {v0, v1}, Lcom/android/internal/util/ArrayUtils;->contains([Ljava/lang/Object;Ljava/lang/Object;)Z\n"
+            "    move-result v3\n"
+            "    if-nez v3, :cond_0\n"
+            "    const-class v3, Ljava/lang/String;\n"
+            "    :cond_0\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        r = subprocess.run([sys.executable, str(fp_patch), str(root)], capture_output=True, text=True, check=True)
+        assert r.stdout.strip() == "smali"
+        fp_txt = fp.read_text()
+        assert ".locals 5" in fp_txt
+        assert "persist.sys.oneos.fp_virtual_hal" in fp_txt
+        assert subprocess.run([sys.executable, str(fp_patch), str(root)], capture_output=True, text=True, check=True).stdout.strip() == ""
+
+        hw = root / "smali_classes3/com/android/server/voiceinteraction/VoiceInteractionManagerService$VoiceInteractionManagerServiceStub.smali"
+        hw.parent.mkdir(parents=True, exist_ok=True)
+        hw.write_text(
+            ".method public startListeningFromMic(Landroid/media/AudioFormat;Landroid/service/voice/IMicrophoneHotwordDetectionVoiceInteractionCallback;)V\n"
+            "    .locals 3\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        r = subprocess.run([sys.executable, str(hw_patch), str(root)], capture_output=True, text=True, check=True)
+        assert r.stdout.strip() == "smali_classes3"
+        assert "use_mock_hal" in hw.read_text()
+
+    sw = (ROOT / "switcher/assets/oneos_switch.sh").read_text()
+    assert "siop_level.orig" in sw
+    assert "restore_siop()" in sw
+    assert "battery/temp" in sw
+    ret = (ROOT / "switcher/assets/return_to_oneui.sh").read_text()
+    assert "siop_level.orig" in ret
+
+    # Camera remains off on infinityx-a16 (study-only P2)
+    gp = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
+    assert "A16_CAM_DEF=1; [ \"$INFINITYX_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0" in gp
+
+    # Sync'd hashes & Google Drive share wiring
+    sha_val = (ROOT / "packages/infinityx-a16/guards.txt").read_text()
+    assert "a16_adbd_wifi_legacy.py" in sha_val
+    assert (ROOT / "app-android/packages/infinityx-a16.guards.txt").read_text() == sha_val
+    assert (ROOT / "app-android/core/model/src/test/resources/packages/infinityx-a16.guards.txt").read_text() == sha_val
+
+    findings_kt = (ROOT / "app-android/app/src/main/kotlin/com/fahadali/oneos/ui/FindingsActivity.kt").read_text()
+    assert "shareToDrive" in findings_kt
+    assert "com.google.android.apps.docs" in findings_kt
+
+
 def main() -> int:
     tests = [
         test_rtts_patcher,
@@ -500,6 +615,7 @@ def main() -> int:
         test_ld_config_awk,
         test_return_ip_rule_norm,
         test_wired_fixes,
+        test_a16_infinityx_heat_and_stability,
     ]
     for fn in tests:
         fn()

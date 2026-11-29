@@ -23,7 +23,7 @@ import sys
 TARGET_SUFFIX = "/com/android/server/voiceinteraction/VoiceInteractionManagerService$VoiceInteractionManagerServiceStub.smali"
 MARK = "    # OneOS: block software hotword mic listening when mock STHAL is active (guest_no_sw_hotword.py)"
 METHOD_RE = re.compile(
-    r"^\.method public final startListeningFromMic\(Landroid/media/AudioFormat;"
+    r"^\.method public (?:final )?startListeningFromMic\(Landroid/media/AudioFormat;"
     r"Landroid/service/voice/IMicrophoneHotwordDetectionVoiceInteractionCallback;\)V\s*$"
 )
 

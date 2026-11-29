@@ -71,11 +71,14 @@
     <string name="findings_saved">Сохранено</string>
     <string name="findings_save_failed">Не удалось сохранить результаты</string>
     <string name="findings_no_share_app">Не найдено приложение, чтобы поделиться результатами</string>
+    <string name="findings_share_drive">Отправить на Google Диск</string>
+    <string name="findings_no_drive_app">Google Диск не установлен; открываю меню отправки</string>
     <string name="findings_binary">Системный файл, скопирован без изменений (личных данных нет)</string>
     <string name="delete">Удалить</string>
     <string name="logs_title">Журналы сеансов</string>
     <string name="logs_share_subject">Журналы сеансов OneOS</string>
     <string name="logs_share_chooser">Отправить журналы сеансов команде OneOS</string>
+    <string name="logs_share_drive">Отправить журналы на Google Диск</string>
     <string name="logs_cat_bundle">Журналы сеансов</string>
     <string name="logs_send_title">Отправить журналы команде OneOS</string>
     <string name="logs_send_summary">Нажмите здесь: откроется Telegram с отчётом, выберите OneOSReports и отправьте. Личные данные удалены; нажмите на файл ниже, чтобы увидеть, что в нём.</string>
