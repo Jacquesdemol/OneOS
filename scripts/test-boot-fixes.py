@@ -483,6 +483,12 @@ def test_guest_apex_linker_and_wiring() -> None:
         vendor_block = out.split("[vendor]\n", 1)[1].split("[unrestricted]\n", 1)[0]
         assert "com_android_nfcservices" not in vendor_block
 
+    assert "apex.libraries.config.txt" in gp
+    assert "jni com_android_nfcservices libnfc_nci_jni.so" in gp
+
+    gprops = (ROOT / "switcher/assets/guest_props.sh").read_text()
+    assert "setupwizard.theme ro.setupwizard.theme" in gprops
+
 
 def main() -> int:
     tests = [

@@ -8395,6 +8395,22 @@ END { exit (added == 0) }
             echo "!!! WARNING: could not inject com_android_nfcservices into $STAGE/ld.config.guest.txt"
         fi
     fi
+    GALC="$ROOTFS/linkerconfig/apex.libraries.config.txt"
+    if [ -f "$GALC" ] && ! grep -q '^jni com_android_nfcservices ' "$GALC" 2>/dev/null; then
+        $BB umount -l "$GALC" 2>/dev/null || true
+        if cp "$GALC" "$STAGE/apex.libraries.config.guest.txt" &&
+           printf '\njni com_android_nfcservices libnfc_nci_jni.so\n' >> "$STAGE/apex.libraries.config.guest.txt"; then
+            chmod 644 "$STAGE/apex.libraries.config.guest.txt"
+            $BB chcon "$(ls -Z "$GALC" | $BB awk '{print $1}')" "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null || true
+            if $BB mount --bind "$STAGE/apex.libraries.config.guest.txt" "$GALC"; then
+                echo "Guest linker config: added com_android_nfcservices to apex.libraries.config.txt"
+            else
+                echo "!!! WARNING: could not bind apex.libraries.config.guest.txt onto $GALC"
+            fi
+        else
+            echo "!!! WARNING: could not prepare $STAGE/apex.libraries.config.guest.txt"
+        fi
+    fi
 fi
 
 # Wi-Fi (run 41): Pixel's wifi module uses the mainline supplicant when its RRO

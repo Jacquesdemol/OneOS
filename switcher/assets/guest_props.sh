@@ -1822,6 +1822,21 @@ ro.miui.backdrop_sampling_enabled=true"
         echo "$key=$h" >> "$OVR" && "$RP" -n "$key" "$g" 2>/dev/null &&
             echo "guest_props: $key=$g for the session (One UI: $h)"
     done
+    # Non-OneUI guests (e.g. Infinity-X / Pixel SetupWizard): One UI defines
+    # setupwizard.theme=glif_v3_light, so the batch add skips the guest's
+    # setupwizard.theme=glif_expressive. Pixel's WelcomeActivity inflates
+    # MaterialButton (Widget.Material3) and crashes with IllegalArgumentException
+    # ("requires your app theme to be Theme.MaterialComponents") under glif_v3_light.
+    if ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+        for key in setupwizard.theme ro.setupwizard.theme; do
+            g=$(cat "$ROOTFS"/system/build.prop "$GSE"/etc/build.prop \
+                "$GPR"/etc/build.prop "$ROOTFS"/my_*/build.prop "$ROOTFS"/mi_ext/etc/build.prop 2>/dev/null | sed -n "s/^$key=//p" | tail -n 1)
+            h=$(getprop "$key")
+            [ -n "$g" ] && [ -n "$h" ] && [ "$g" != "$h" ] || continue
+            echo "$key=$h" >> "$OVR" && "$RP" -n "$key" "$g" 2>/dev/null &&
+                echo "guest_props: $key=$g for the session (One UI: $h)"
+        done
+    fi
     # vivo OriginOS: vivo's apps tell a vivo phone from another maker's by
     # ro.product.system.manufacturer (Android R and later: isNoVivoPhone is true
     # unless it is vivo, JOVI or iqoo) and then run as an overseas build. One UI
