@@ -10,7 +10,7 @@
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
 # A17-on-A16 patches (ONEOS_A16_HOST=1): a16_adbd_wifi_legacy.py, a16_lmkd_procprio.py, a16_call_listener_stub.py, a16_connectivity_compat.py, a16_boot_phase_attribution.py
-592ce498f13d7a366842c2443f803ed555606c333b4a4b1a3aa60b8788287af4  services_patched.jar
+561861a68c85b4b965c6f14e940f3e3bf534add1137d704a1f5504c0b6518bd9  services_patched.jar
 9fcaf57457d45a27226ad2bbb5753a7963ab1f2093cf832bfc79660194eaadf9  oplus-services_patched.jar
 9db563d25f5afd9a205e726da2e525933f6c86b1e5ca40fa0dfdc82350e01722  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so

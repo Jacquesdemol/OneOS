@@ -1063,10 +1063,10 @@ SINCE=$(cat "$S/session_start_epoch" 2>/dev/null)
     printf '\n=== Fatal Logcat (AndroidRuntime/SystemServer/Zygote/linker/art/DEBUG) ===\n'
     if [ -n "$SINCE" ]; then
         timeout 10 logcat -d -b crash,system,main -v threadtime -T "$SINCE" \
-            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E ConnectivityServiceInitializer:E Zygote:E zygote64:W linker:F art:E DEBUG:F libc:F 2>/dev/null
+            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E Watchdog:W ActivityManager:E SoundTriggerMiddlewareImpl:E ConnectivityServiceInitializer:E Zygote:E zygote64:W linker:F art:E DEBUG:F libc:F 2>/dev/null
     else
         timeout 10 logcat -d -b crash,system,main -v threadtime -t 500 \
-            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E ConnectivityServiceInitializer:E Zygote:E zygote64:W linker:F art:E DEBUG:F libc:F 2>/dev/null
+            -s AndroidRuntime:E SystemServer:E SystemServiceManager:E Watchdog:W ActivityManager:E SoundTriggerMiddlewareImpl:E ConnectivityServiceInitializer:E Zygote:E zygote64:W linker:F art:E DEBUG:F libc:F 2>/dev/null
     fi | tail -c 45056
     if [ -z "$(pidof zygote64 2>/dev/null || true)" ] && [ -s "$S/data/odrefresh.log" ]; then
         printf '\n=== Guest odrefresh.log (tail) ===\n'

@@ -276,6 +276,7 @@ def test_wired_fixes() -> None:
     assert '-T "$SW_SINCE"' in sw
     assert "ONEOS_VERBOSE_SOUND_LOG" in sw
     assert "capture_guest_crash.sh" in sw
+    assert "Watchdog:W ActivityManager:E SoundTriggerMiddlewareImpl:E" in sw
     assert "P=$(pidof surfaceflinger | awk '{print $1}')" in sw or 'P=\\$(pidof surfaceflinger' in sw
     assert "ip -o link show dev wlan0" in sw
 
@@ -994,6 +995,84 @@ def test_a16_connectivity_compat_and_check_dex():
             assert "primitive const" in br.stdout
 
 
+def test_oplus_soundtrigger_no_hal() -> None:
+    patcher = ROOT / "switcher/patches/oplus_soundtrigger_no_hal.py"
+    base_method_head = (
+        ".class Lcom/android/server/soundtrigger_middleware/SoundTriggerModule;\n"
+        ".super Ljava/lang/Object;\n"
+        ".method private attachToHal()V\n"
+        "    .locals 5\n"
+        '    const-string v1, "SoundTriggerModule"\n'
+        "    :goto_1\n"
+        "    :try_start_0\n"
+        "    nop\n"
+        "    :try_end_0\n"
+        "    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0\n"
+        "    goto :goto_1\n"
+        "    :catch_0\n"
+        "    move-exception v0\n"
+        '    .local v0, "e":Ljava/lang/RuntimeException;\n'
+    )
+    base_method_tail = (
+        '    const-string v2, "Failed to init SoundTriggerHal."\n'
+        "    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I\n"
+        "    goto :goto_1\n"
+        ".end method\n"
+    )
+    rel = Path("smali_classes3/com/android/server/soundtrigger_middleware/SoundTriggerModule.smali")
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+
+        # 1. Clean ColorOS attachToHal() patches cleanly and rejects double patching
+        p.write_text(base_method_head + base_method_tail)
+        r1 = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True, check=True)
+        assert r1.stdout.strip() == "smali_classes3", r1.stdout
+        out = p.read_text()
+        assert ".locals 6\n\n    const/4 v5, 0x0\n" in out
+        assert "NoSuchElementException" in out
+        assert '"debug.soundtrigger_middleware.use_mock_hal"' in out
+        assert "add-int/lit8 v5, v5, 0x1" in out
+        assert "if-le v5, v2, :oplus_soundtrigger_no_hal_retry" in out
+        r2 = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True)
+        assert r2.returncode != 0 and "already patched" in r2.stderr
+
+        # 2. v1-patched tree (stripped comments, :cond_2) upgrades cleanly and refuses stripped v2 roundtrip
+        p.write_text(
+            base_method_head
+            + "    instance-of v2, v0, Ljava/util/NoSuchElementException;\n\n"
+            + "    if-eqz v2, :cond_2\n\n"
+            + "    throw v0\n\n"
+            + "    :cond_2\n"
+            + base_method_tail
+        )
+        r3 = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True, check=True)
+        assert r3.stdout.strip() == "smali_classes3", r3.stdout
+        upgraded = p.read_text()
+        assert '"debug.soundtrigger_middleware.use_mock_hal"' in upgraded
+        assert ":cond_2" not in upgraded
+        # Simulate apktool roundtrip stripping comments from upgraded tree
+        p.write_text("\n".join(line for line in upgraded.splitlines() if not line.strip().startswith("#")) + "\n")
+        r4 = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True)
+        assert r4.returncode != 0 and "already patched" in r4.stderr
+
+        # 3. AOSP (no OPPO retry message) is a no-op
+        aosp = (
+            ".class Lcom/android/server/soundtrigger_middleware/SoundTriggerModule;\n"
+            ".super Ljava/lang/Object;\n"
+            ".method private attachToHal()V\n"
+            "    .locals 1\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        p.write_text(aosp)
+        r5 = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True, check=True)
+        assert r5.stdout.strip() == ""
+        assert p.read_text() == aosp
+
+
 def main() -> int:
     tests = [
         test_rtts_patcher,
@@ -1007,6 +1086,7 @@ def main() -> int:
         test_a16_infinityx_heat_and_stability,
         test_coloros17_mvp_wiring,
         test_a16_connectivity_compat_and_check_dex,
+        test_oplus_soundtrigger_no_hal,
     ]
     for fn in tests:
         fn()
