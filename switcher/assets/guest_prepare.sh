@@ -848,6 +848,8 @@ if [ "${ONEOS_GUEST_SEC_IMS:-0}" = 1 ]; then
         sec_ims_off "this system is a One UI image with its own Samsung IMS"
     elif [ "$A17_ON_A16" = 1 ] && [ "$INFINITYX_A16_IMAGE" = 1 ]; then
         sec_ims_off "cross-SDK Samsung IMS (SDK 36 -> SDK 37) disabled on Infinity-X"
+    elif [ "$COLOROS_MVP" = 1 ]; then
+        sec_ims_off "ColorOS 17 MVP: cross-SDK Samsung IMS (SDK 36 -> SDK 37) disabled"
     # A Wi-Fi-only Galaxy (Tab S9 FE SM-X510: ro.radio.noril=yes, ro.carrier=wifi-only, no rild or
     # libsec-ril.so) has no modem for IMS to reach; the guest's com.sec.imsservice still bound and died in
     # a loop (NoSuchFieldError Build$VERSION.SEM_INT under OxygenOS 16, about one crash a second).

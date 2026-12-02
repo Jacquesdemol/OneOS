@@ -59,10 +59,49 @@ def query3(name, ret=STATS):
     return fb
 
 
-def builder(m, src):
-    return (f"    new-instance {m.group('res')}, {NTB}\n\n"
-            f"    const/4 {m.group('tmp')}, 0x4\n\n"
-            f"    invoke-direct {{{m.group('res')}, {m.group('tmp')}}}, {NTB}-><init>(I)V\n")
+def _reg_idx(reg, locals_count):
+    if reg.startswith("v"):
+        return int(reg[1:])
+    if reg.startswith("p"):
+        return locals_count + int(reg[1:])
+    sys.exit(f"a16_connectivity_compat: unexpected register {reg!r}")
+
+
+def _alloc_builder_scratch(src, pos, end, res, locals_bumps):
+    meth_start = src.rfind("\n.method ", 0, pos)
+    meth_start = meth_start + 1 if meth_start >= 0 else (0 if src.startswith(".method ") else -1)
+    if meth_start < 0:
+        sys.exit("a16_connectivity_compat: no enclosing .method before builder site")
+    lm = re.search(r"^[ \t]*\.locals\s+(\d+)\b", src[meth_start:pos], re.M)
+    if not lm:
+        sys.exit("a16_connectivity_compat: no .locals in enclosing method for builder fallback")
+    if re.search(r"/range\s*\{v\d+\s*\.\.\s*p\d+\}", src[meth_start:end]):
+        sys.exit("a16_connectivity_compat: cannot bump .locals in method with v..p /range")
+    loc_span = (meth_start + lm.start(1), meth_start + lm.end(1))
+    orig_locals = int(lm.group(1))
+    if loc_span in locals_bumps:
+        new_locals = locals_bumps[loc_span]
+        scratch = f"v{new_locals - 1}"
+    else:
+        new_locals = orig_locals + 1
+        scratch = f"v{orig_locals}"
+        locals_bumps[loc_span] = new_locals
+    if int(scratch[1:]) > 15 or _reg_idx(res, new_locals) > 15:
+        sys.exit(f"a16_connectivity_compat: builder fallback registers exceed 4-bit limit ({res}, {scratch}, .locals {new_locals})")
+    return scratch
+
+
+def builder(m, src, end=None, locals_bumps=None):
+    res, tmp = m.group("res"), m.group("tmp")
+    if tmp != res and tmp.startswith("v") and int(tmp[1:]) <= 15:
+        scratch = tmp
+    else:
+        if end is None or locals_bumps is None:
+            sys.exit("a16_connectivity_compat: builder scratch allocation requires method context")
+        scratch = _alloc_builder_scratch(src, m.start(), end, res, locals_bumps)
+    return (f"    new-instance {res}, {NTB}\n\n"
+            f"    const/4 {scratch}, 0x4\n\n"
+            f"    invoke-direct {{{res}, {scratch}}}, {NTB}-><init>(I)V\n")
 
 
 def qos(name):
@@ -172,16 +211,19 @@ def main():
             continue
         if len(found) != want:
             sys.exit(f"a16_connectivity_compat: {rel}: {len(found)} sites, expected {want}")
+        locals_bumps = {}
         for m in reversed(found):  # from the last site back, so earlier offsets stay right
             n += 1
             tag = f"oneos_a16cc_{n}"
-            fb = fallback(m, src)
             end = src.find("\n.end method\n", m.end())
             if end < 0:
                 sys.exit(f"a16_connectivity_compat: {rel}: no .end method after a site")
+            fb = fallback(m, src, end, locals_bumps) if fallback is builder else fallback(m, src)
             src = src[:end + 1] + f"\n    :{tag}_h\n" + fb + f"\n    goto :{tag}_e\n" + src[end + 1:]
             src = (src[:m.start()] + f"    {MARK}\n    :{tag}_s\n" + m.group(0) + f"\n    :{tag}_e\n"
                    f"    .catch {CATCH} {{:{tag}_s .. :{tag}_e}} :{tag}_h\n" + src[m.end():])
+        for (ls, le), new_n in sorted(locals_bumps.items(), reverse=True):
+            src = src[:ls] + str(new_n) + src[le:]
         files[path] = [d, src, n]
     for path, (d, src, n) in files.items():
         with open(path, "w") as f:

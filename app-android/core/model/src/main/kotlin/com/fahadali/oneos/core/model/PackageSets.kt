@@ -1134,7 +1134,7 @@ object PackageSets {
             "libcamera_client_patched.so", "libcamera_client_patched_oneui95.so",
             "framework_patched_oneui95.jar", "tzdata_payload.img",
         ),
-        approxBytes = 791_247_026L,
+        approxBytes = 791_290_754L,
         hasReturnApp = true,
     )
 

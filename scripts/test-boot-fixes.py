@@ -654,6 +654,7 @@ def test_coloros17_mvp_wiring():
         "ODM_AI_MVP_SKIP=",
         "my_*/etc/selinux/*seapp_contexts",
         "ColorOS 17 MVP: hid",
+        "ColorOS 17 MVP: cross-SDK Samsung IMS (SDK 36 -> SDK 37) disabled",
         "A16_CAM_DEF=1; [ \"$COLOROS_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0",
     ]:
         assert token in gp, f"missing in guest_prepare.sh: {token}"
@@ -816,6 +817,183 @@ def test_coloros17_mvp_wiring():
     assert "coloros17-a16" in (ROOT / "app-android/app/build.gradle.kts").read_text()
 
 
+def test_a16_connectivity_compat_and_check_dex():
+    import glob
+    import zipfile
+
+    patcher = ROOT / "switcher/patches/a16_connectivity_compat.py"
+    check_dex = ROOT / "scripts/check-dex.py"
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        sdir = root / "smali"
+        for sub in ("com/android/server/stats/pull", "com/android/server/net", "com/android/server/connectivity"):
+            (sdir / sub).mkdir(parents=True, exist_ok=True)
+        (sdir / "com/android/server/SystemServer.smali").write_text(
+            ".class public Lcom/android/server/SystemServer;\n.super Ljava/lang/Object;\n"
+        )
+        (sdir / "com/android/server/connectivity/IpConnectivityMetrics.smali").write_text(
+            ".class public Lcom/android/server/connectivity/IpConnectivityMetrics;\n.super Ljava/lang/Object;\n"
+        )
+        (sdir / "com/android/server/connectivity/NetdEventListenerService.smali").write_text(
+            ".class public Lcom/android/server/connectivity/NetdEventListenerService;\n.super Ljava/lang/Object;\n"
+        )
+        (sdir / "com/android/server/net/NetworkPolicyManagerService$Dependencies.smali").write_text(
+            ".class public Lcom/android/server/net/NetworkPolicyManagerService$Dependencies;\n.super Ljava/lang/Object;\n"
+            ".method a(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummary(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+            ".method b(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummaryForDevice(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        (sdir / "com/android/server/connectivity/MultipathPolicyTracker$MultipathTracker.smali").write_text(
+            ".class public Lcom/android/server/connectivity/MultipathPolicyTracker$MultipathTracker;\n.super Ljava/lang/Object;\n"
+            ".method a(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummaryForDevice(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        stats_smali = sdir / "com/android/server/stats/pull/StatsPullAtomService.smali"
+        # ColorOS 17 shape: both tmp and res reuse v1; distinct-reg helper stays at .locals 3.
+        stats_smali.write_text(
+            ".class public Lcom/android/server/stats/pull/StatsPullAtomService;\n.super Ljava/lang/Object;\n"
+            ".method private getUidNetworkStatsSnapshotForTransportLocked(IZ)Landroid/net/NetworkStats;\n"
+            "    .locals 3\n"
+            "    new-instance v1, Landroid/net/NetworkTemplate$Builder;\n\n"
+            "    invoke-direct {v1}, Landroid/net/NetworkTemplate$Builder;-><init>()V\n\n"
+            "    invoke-virtual {v1, p1}, Landroid/net/NetworkTemplate$Builder;->setTransportType(I)Landroid/net/NetworkTemplate$Builder;\n\n"
+            "    move-result-object v1\n"
+            "    invoke-virtual {v1}, Landroid/net/NetworkTemplate$Builder;->build()Landroid/net/NetworkTemplate;\n\n"
+            "    move-result-object v0\n"
+            "    const/4 v2, 0x0\n"
+            "    return-object v2\n"
+            ".end method\n"
+            ".method a(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummary(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+            ".method b(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->queryTaggedSummary(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        r = subprocess.run([sys.executable, str(patcher), str(root)], capture_output=True, text=True, check=True)
+        assert r.stdout.strip() == "smali"
+        patched = stats_smali.read_text()
+        assert "    .locals 4\n" in patched, patched
+        assert "    new-instance v1, Landroid/net/NetworkTemplate$Builder;\n\n    const/4 v3, 0x4\n\n    invoke-direct {v1, v3}, Landroid/net/NetworkTemplate$Builder;-><init>(I)V\n" in patched, patched
+        assert "const/4 v1, 0x4" not in patched
+
+        # Verify distinct registers (tmp=v0, res=v1) keep original .locals without bumping
+        distinct_dir = root / "distinct"
+        shutil.copytree(sdir, distinct_dir / "smali")
+        distinct_stats = distinct_dir / "smali/com/android/server/stats/pull/StatsPullAtomService.smali"
+        distinct_stats.write_text(
+            ".class public Lcom/android/server/stats/pull/StatsPullAtomService;\n.super Ljava/lang/Object;\n"
+            ".method private getUidNetworkStatsSnapshotForTransportLocked(IZ)Landroid/net/NetworkStats;\n"
+            "    .locals 3\n"
+            "    new-instance v0, Landroid/net/NetworkTemplate$Builder;\n\n"
+            "    invoke-direct {v0}, Landroid/net/NetworkTemplate$Builder;-><init>()V\n\n"
+            "    invoke-virtual {v0, p1}, Landroid/net/NetworkTemplate$Builder;->setTransportType(I)Landroid/net/NetworkTemplate$Builder;\n\n"
+            "    move-result-object v1\n"
+            "    const/4 v2, 0x0\n"
+            "    return-object v2\n"
+            ".end method\n"
+            ".method a(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummary(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+            ".method b(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->queryTaggedSummary(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        for sub in ("com/android/server/SystemServer.smali",
+                    "com/android/server/connectivity/IpConnectivityMetrics.smali",
+                    "com/android/server/connectivity/NetdEventListenerService.smali",
+                    "com/android/server/net/NetworkPolicyManagerService$Dependencies.smali",
+                    "com/android/server/connectivity/MultipathPolicyTracker$MultipathTracker.smali"):
+            (distinct_dir / "smali" / sub).write_text((sdir / sub).read_text())
+        # Note: copy unpatched versions of the 2 query files so they patch cleanly
+        (distinct_dir / "smali/com/android/server/net/NetworkPolicyManagerService$Dependencies.smali").write_text(
+            ".class public Lcom/android/server/net/NetworkPolicyManagerService$Dependencies;\n.super Ljava/lang/Object;\n"
+            ".method a(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummary(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+            ".method b(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummaryForDevice(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        (distinct_dir / "smali/com/android/server/connectivity/MultipathPolicyTracker$MultipathTracker.smali").write_text(
+            ".class public Lcom/android/server/connectivity/MultipathPolicyTracker$MultipathTracker;\n.super Ljava/lang/Object;\n"
+            ".method a(Landroid/app/usage/NetworkStatsManager;Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n"
+            "    .locals 1\n"
+            "    invoke-virtual/range {p1 .. p6}, Landroid/app/usage/NetworkStatsManager;->querySummaryForDevice(Landroid/net/NetworkTemplate;JJI)Landroid/app/usage/NetworkStats$Bucket;\n\n"
+            "    move-result-object v0\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        subprocess.run([sys.executable, str(patcher), str(distinct_dir)], capture_output=True, text=True, check=True)
+        dtxt = distinct_stats.read_text()
+        assert "    .locals 3\n" in dtxt, dtxt
+        assert "    const/4 v0, 0x4\n\n    invoke-direct {v1, v0}, Landroid/net/NetworkTemplate$Builder;-><init>(I)V\n" in dtxt, dtxt
+
+        smali_bin = shutil.which("smali")
+        dexdump_hits = sorted(glob.glob(os.path.join(os.environ.get("ANDROID_HOME", "/opt/android-sdk"), "build-tools", "*", "dexdump*")))
+        dexdump_bin = os.environ.get("DEXDUMP") or (dexdump_hits[-1] if dexdump_hits else shutil.which("dexdump"))
+        if smali_bin and dexdump_bin:
+            good_dex = root / "good.dex"
+            good_jar = root / "good.jar"
+            subprocess.run([smali_bin, "a", "-o", str(good_dex), str(stats_smali)], check=True)
+            with zipfile.ZipFile(good_jar, "w") as z:
+                z.write(good_dex, "classes.dex")
+            gr = subprocess.run([sys.executable, str(check_dex), str(good_jar)], capture_output=True, text=True)
+            assert gr.returncode == 0, gr.stdout + gr.stderr
+
+            bad_smali = root / "BadInit.smali"
+            bad_smali.write_text(
+                ".class public Lcom/example/BadInit;\n.super Ljava/lang/Object;\n"
+                ".method public f()V\n"
+                "    .locals 2\n"
+                "    new-instance v1, Landroid/net/NetworkTemplate$Builder;\n"
+                "    const/4 v1, 0x4\n"
+                "    invoke-direct {v1, v1}, Landroid/net/NetworkTemplate$Builder;-><init>(I)V\n"
+                "    return-void\n"
+                ".end method\n"
+            )
+            bad_dex = root / "bad.dex"
+            bad_jar = root / "bad.jar"
+            subprocess.run([smali_bin, "a", "-o", str(bad_dex), str(bad_smali)], check=True)
+            with zipfile.ZipFile(bad_jar, "w") as z:
+                z.write(bad_dex, "classes.dex")
+            br = subprocess.run([sys.executable, str(check_dex), str(bad_jar)], capture_output=True, text=True)
+            assert br.returncode == 1, br.stdout + br.stderr
+            assert "primitive const" in br.stdout
+
+
 def main() -> int:
     tests = [
         test_rtts_patcher,
@@ -828,6 +1006,7 @@ def main() -> int:
         test_wired_fixes,
         test_a16_infinityx_heat_and_stability,
         test_coloros17_mvp_wiring,
+        test_a16_connectivity_compat_and_check_dex,
     ]
     for fn in tests:
         fn()
