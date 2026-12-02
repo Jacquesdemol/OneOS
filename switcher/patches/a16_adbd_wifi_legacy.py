@@ -20,7 +20,7 @@ import sys
 TARGET_SUFFIX = "/com/android/server/adb/AdbDebuggingManager.smali"
 MARK = "    # OneOS: use legacy tls_server prop on A16 host adbd (a16_adbd_wifi_legacy.py)"
 METHOD_RE = re.compile(
-    r"^\.method public static wifiLifeCycleOverAdbdauthSupported\(\)Z\s*$"
+    r"^\.method (?:(?:public|private|protected) )?static wifiLifeCycleOverAdbdauthSupported\(\)Z\s*$"
 )
 
 

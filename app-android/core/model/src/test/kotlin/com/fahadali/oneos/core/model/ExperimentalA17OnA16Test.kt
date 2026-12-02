@@ -76,10 +76,16 @@ class ExperimentalA17OnA16Test {
                 // 0.5.41: a Galaxy Tab keeps its one tablet system.
                 assertSame(stable.id, stable, test)
             } else {
+                val expectedColorOs = if (stable.socModel.startsWith("SM") && stable.form == FormFactor.BAR) {
+                    listOf(ImageChoice(Images.ID_FIND_X9U_IN_1105, PackageSets.ID_COLOROS17_A16, tested = false))
+                } else {
+                    emptyList()
+                }
                 assertEquals(
                     stable.id,
                     stable.choices + ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = false) +
-                        ImageChoice(Images.ID_INFINITYX, PackageSets.ID_INFINITYX_A16, tested = false),
+                        ImageChoice(Images.ID_INFINITYX, PackageSets.ID_INFINITYX_A16, tested = false) +
+                        expectedColorOs,
                     test.choices,
                 )
             }
@@ -143,6 +149,24 @@ class ExperimentalA17OnA16Test {
         val p26 = Profiles.resolve(s26u.facts, tester).profile!!
         val oneUi9 = switch(s26u.facts, a90, staged(p26, Images.ID_ONEUI95, PackageSets.ID_ONEUI95), true, tester)
         assertEquals(Level.OK, oneUi9.find(SwitchGates.ID_ANDROID)!!.level)
+    }
+
+    /** The S22 Ultra (Snapdragon) on One UI 8.0 with ColorOS 17 IN 1105 MVP staged: experimental WARN + OK installd in tester builds. */
+    @Test
+    fun s22UltraColorOs17MvpOnOneUi8() {
+        val p = tester.first { it.id == Profiles.S_ULTRA_8450.id }
+        val choice = p.choice(Images.ID_FIND_X9U_IN_1105)!!
+        assertEquals(PackageSets.ID_COLOROS17_A16, choice.packageSetId)
+        assertTrue(Experimental.a17OnA16Pair(36, Images.FIND_X9U_IN_1105, on = true, profile = p))
+        assertFalse(Experimental.a17OnA16Pair(36, Images.FIND_X9U_IN_1105, on = true, profile = Profiles.A56))
+        val stage = staged(p, Images.ID_FIND_X9U_IN_1105, PackageSets.ID_COLOROS17_A16)
+        val r = switch(s22Ultra, a80, stage, true, tester)
+        assertEquals(Images.FIND_X9U_IN_1105, r.image)
+        assertEquals(PackageSets.COLOROS17_A16, r.set)
+        val android = r.find(SwitchGates.ID_ANDROID)!!
+        assertEquals(Level.WARN to SwitchGates.R_ANDROID_EXPERIMENTAL, android.level to android.finding.reason)
+        assertEquals(Level.OK, r.find(SwitchGates.ID_INSTALLD)!!.level)
+        assertEquals(Level.OK, r.find(SwitchGates.ID_IMAGE)!!.level)
     }
 
     /** The Galaxy A56 on One UI 8.5, every system Android 17: "update One UI first" normally, One UI 9.5 on trial in the tester build. */

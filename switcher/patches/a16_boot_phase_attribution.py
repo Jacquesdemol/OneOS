@@ -164,6 +164,94 @@ def patch(root, rel, old, new, must):
     return d
 
 
+def patch_aosp_or_oem_ssm(ssm_path, ssm_text):
+    import re
+    if "OneOSBootPhaseGuard" in ssm_text:
+        sys.exit(f"a16_boot_phase_attribution: {SSM_REL} already patched")
+    if ssm_text.count(AOSP_SSM_OLD) == 1 and ".method public startBootPhase(" in ssm_text:
+        open(ssm_path, "w").write(ssm_text.replace(AOSP_SSM_OLD, AOSP_SSM_NEW))
+        return
+    m_method = re.search(
+        r"(\.method public (?:final )?startBootPhase\([^\n]*\n.*?\.end method)",
+        ssm_text,
+        re.S,
+    )
+    if not m_method:
+        sys.exit(f"a16_boot_phase_attribution: {SSM_REL}: startBootPhase method not found")
+    body = m_method.group(1)
+    # Identify the loop continue label and trace class from traceEnd() following startBootPhase loop
+    m_loop = re.search(
+        r"invoke-virtual \{p1\}, (L(?:android/util/TimingsTraceLog|com/android/server/utils/TimingsTraceAndSlog);)->traceEnd\(\)V\s+"
+        r"(?:\.line \d+\s+)?"
+        r"(?:\.end local [^\n]+\n\s+)*"
+        r"goto (:(?:goto|cond)_\w+)\b",
+        body,
+    )
+    m_catch = re.search(
+        r"(    :catch_\w+\n    move-exception (?P<exc>[pv]\d+)\n+)"
+        r"((?:\s+\.(?:line \d+|local [pv]\d+, [^\n]+)\n+)*"
+        r"    new-instance (?P<rt>[pv]\d+), Ljava/lang/RuntimeException;\n+"
+        r"(?:(?:\s+\.line \d+\n+)*    new-instance (?P<sb>[pv]\d+), Ljava/lang/StringBuilder;\n)?)",
+        body,
+    )
+    if not m_loop or not m_catch:
+        sys.exit(f"a16_boot_phase_attribution: {SSM_REL}: the catch is not in the expected form")
+    trace_cls = m_loop.group(1)
+    loop_lbl = m_loop.group(2)
+    exc_reg = m_catch.group("exc")
+    sb_reg = m_catch.group("sb")
+    if sb_reg and sb_reg != exc_reg:
+        tmp_reg = sb_reg
+    else:
+        tmp_reg = "v0" if exc_reg != "v0" else "v1"
+    # If move-exception overwrote a constant string held in exc_reg before loop_lbl, restore it before goto loop_lbl.
+    restore = ""
+    m_const = re.search(rf'    const-string {re.escape(exc_reg)}, "([^"]*)"\n', body[:m_loop.start()])
+    if m_const:
+        restore = f'    const-string {exc_reg}, "{m_const.group(1)}"\n\n'
+    guard_insert = (
+        f"    invoke-static {{{exc_reg}}}, Lcom/android/server/OneOSBootPhaseGuard;->ignorable(Ljava/lang/Throwable;)Z\n\n"
+        f"    move-result {tmp_reg}\n\n"
+        f"    if-eqz {tmp_reg}, :oneos_bpg_sync\n\n"
+        f"    invoke-virtual {{p1}}, {trace_cls}->traceEnd()V\n\n"
+        f"    iget {exc_reg}, p0, Lcom/android/server/SystemServiceManager;->mCurrentPhase:I\n\n"
+        f"{restore}"
+        f"    goto {loop_lbl}\n\n"
+        f"    :oneos_bpg_sync\n"
+    )
+    new_body = body[:m_catch.end(1)] + guard_insert + body[m_catch.start(3):]
+    ssm_text = ssm_text[:m_method.start(1)] + new_body + ssm_text[m_method.end(1):]
+    # Also patch in-class D8 lambda methods (e.g. ColorOS 17 lambda$startBootPhase$0) calling onBootPhase(I)V
+    def _patch_async(m_lambda):
+        lbody = m_lambda.group(1)
+        if "SystemService;->onBootPhase(I)V" not in lbody:
+            return lbody
+        mc = re.search(
+            r"(    :catch_\w+\n    move-exception (?P<exc>[pv]\d+)\n+)"
+            r"((?:\s+\.(?:line \d+|local [pv]\d+, [^\n]+)\n+)*"
+            r"    new-instance (?P<rt>[pv]\d+), Ljava/lang/RuntimeException;\n)",
+            lbody,
+        )
+        if not mc:
+            sys.exit(f"a16_boot_phase_attribution: unexpected async onBootPhase in {SSM_REL}")
+        return (
+            lbody[:mc.end(1)]
+            + f"    invoke-static {{{mc.group('exc')}}}, Lcom/android/server/OneOSBootPhaseGuard;->ignorable(Ljava/lang/Throwable;)Z\n\n"
+            + f"    move-result {mc.group('rt')}\n\n"
+            + f"    if-eqz {mc.group('rt')}, :oneos_bpg_async\n\n"
+            + "    return-void\n\n"
+            + "    :oneos_bpg_async\n"
+            + lbody[mc.start(3):]
+        )
+    ssm_text = re.sub(
+        r"(\.method[^\n]*lambda\$startBootPhase[^\n]*\n.*?\.end method)",
+        _patch_async,
+        ssm_text,
+        flags=re.S,
+    )
+    open(ssm_path, "w").write(ssm_text)
+
+
 def main():
     root = sys.argv[1]
     home = find(root, SSM_REL)
@@ -173,12 +261,34 @@ def main():
         dirs = {patch(root, SSM_REL, SSM_OLD, SSM_NEW, ".method public final startBootPhase("),
                 patch(root, LAMBDA_REL, LAMBDA_OLD, LAMBDA_NEW, "SystemService;->onBootPhase(I)V")}
     else:
+        import re
+        patch_aosp_or_oem_ssm(ssm_path, ssm_text)
+        dirs = {home}
         ssm_dir = os.path.dirname(ssm_path)
         for fn in sorted(os.listdir(ssm_dir)):
             if fn.startswith("SystemServiceManager$$ExternalSyntheticLambda") and fn.endswith(".smali"):
-                if "SystemService;->onBootPhase(I)V" in open(os.path.join(ssm_dir, fn)).read():
-                    sys.exit(f"a16_boot_phase_attribution: unexpected async onBootPhase in {fn}")
-        dirs = {patch(root, SSM_REL, AOSP_SSM_OLD, AOSP_SSM_NEW, ".method public startBootPhase(")}
+                lp = os.path.join(ssm_dir, fn)
+                ltxt = open(lp).read()
+                if "SystemService;->onBootPhase(I)V" in ltxt:
+                    m_c = re.search(
+                        r"(    :catch_\w+\n    move-exception (?P<exc>[pv]\d+)\n+)"
+                        r"((?:\s+\.(?:line \d+|local [pv]\d+, [^\n]+)\n+)*"
+                        r"    new-instance (?P<rt>[pv]\d+), Ljava/lang/RuntimeException;\n)",
+                        ltxt,
+                    )
+                    if not m_c:
+                        sys.exit(f"a16_boot_phase_attribution: unexpected async onBootPhase in {fn}")
+                    exc_reg = m_c.group("exc")
+                    rt_reg = m_c.group("rt")
+                    ins = (
+                        f"    invoke-static {{{exc_reg}}}, Lcom/android/server/OneOSBootPhaseGuard;->ignorable(Ljava/lang/Throwable;)Z\n\n"
+                        f"    move-result {rt_reg}\n\n"
+                        f"    if-eqz {rt_reg}, :oneos_bpg_async\n\n"
+                        f"    return-void\n\n"
+                        f"    :oneos_bpg_async\n"
+                    )
+                    open(lp, "w").write(ltxt[:m_c.end(1)] + ins + ltxt[m_c.start(3):])
+                    dirs.add(home)
     gp = os.path.join(root, home, GUARD_REL)
     if os.path.exists(gp):
         sys.exit("a16_boot_phase_attribution: OneOSBootPhaseGuard already there")
@@ -190,3 +300,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

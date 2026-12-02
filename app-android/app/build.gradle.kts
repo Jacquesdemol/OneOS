@@ -100,6 +100,8 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Infinity-X image (0.4.27), every phone: one set from that image. Its cellbroadcast module
     // is built from source (0.4.28): the guest keeps One UI's, like tethering.
     "infinityx" to (File(repoRoot, "out/overlays_infinityx_r19") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "infinityx-a16" to (File(repoRoot, "packages/infinityx-a16") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "coloros17-a16" to (File(repoRoot, "packages/coloros17-a16") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk", "oplus_odm_ai.tar", "samcam.tar", "samcam_a.tar", "libcamera_client_patched.so", "libcamera_client_patched_oneui95.so", "framework_patched_oneui95.jar", "tzdata_payload.img")),
     // HyperOS image (docs/hyperos.md), made for the Z Fold8 Ultra and Z Fold8, on every phone from 0.4.31: Xiaomi's guarded jars,
     // the signal poll and the image's payloads.
     "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r31") to listOf("tethering_payload.img")),
@@ -124,7 +126,6 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r3") to listOf("tethering_payload.img")),
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r9") to listOf("tethering_payload.img")),
-    "infinityx-a16" to (File(repoRoot, "packages/infinityx-a16") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
     "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
 )

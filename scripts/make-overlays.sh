@@ -503,10 +503,16 @@ fi
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_sw_hotword.py" "$WORK/services")" || exit 1
 # Prevent FingerprintService from appending fake "virtual" AIDL HAL when 0 hardware AIDL instances exist.
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_no_virtualhal.py" "$WORK/services")" || exit 1
-# Android 17 guest on Android 16 (One UI 8) host: avoid A17 adbdauth W0/W1 spin and A17 PROCPRIO layout mismatch.
+# Android 17 guest on Android 16 (One UI 8) host: avoid A17 adbdauth W0/W1 spin, A17 PROCPRIO layout mismatch,
+# missing A17 connectivity members/InCallService, and NearbyService missing-attribution boot-phase crash.
 if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_adbd_wifi_legacy.py" "$WORK/services")" || exit 1
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_lmkd_procprio.py" "$WORK/services")" || exit 1
+    if ! find "$WORK/services" -path '*/android/net/ConnectivityCallListenerService.smali' -print -quit | grep -q .; then
+        KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_call_listener_stub.py" "$WORK/services")" || exit 1
+    fi
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_connectivity_compat.py" "$WORK/services")" || exit 1
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_boot_phase_attribution.py" "$WORK/services")" || exit 1
 fi
 # A dex the added OneOS classes push past 65536 method references (the Pixel 9
 # Pro XL's classes2: 65568) gets them moved to a dex of their own after the
@@ -1154,10 +1160,18 @@ rm -f "$OUT/oneui_floating_add.txt"
 [ -n "$IMAGE_ONEUI" ] && export ONEOS_CAMERA_NATIVE_SKIP_BN=1
 if [ "${ONEOS_NO_CAMERA_ABI:-0}" = 1 ]; then
     echo "camera bridge: left out (ONEOS_NO_CAMERA_ABI=1)"
+    if [ "${ONEOS_A16_HOST:-0}" = 1 ] && in_image /system/framework/framework.jar; then
+        [ -f "$WORK/framework-cam.jar" ] || "$DEBUGFS" -R "dump /system/framework/framework.jar $WORK/framework-cam.jar" "$IMG" 2>/dev/null
+        "$ROOT/scripts/patch-built-jar.sh" "$WORK/framework-cam.jar" "$ROOT/switcher/patches/a16_connectivity_compat.py" "$OUT/framework_patched.jar"
+    fi
     rm -f "$WORK/framework-cam.jar"
 elif in_image /system/framework/framework.jar; then
     [ -f "$WORK/framework-cam.jar" ] || "$DEBUGFS" -R "dump /system/framework/framework.jar $WORK/framework-cam.jar" "$IMG" 2>/dev/null
     "$ROOT/scripts/patch-framework-camera.sh" "$WORK/framework-cam.jar" "$OUT"
+    if [ "${ONEOS_A16_HOST:-0}" = 1 ] && [ -f "$OUT/framework_patched.jar" ]; then
+        "$ROOT/scripts/patch-built-jar.sh" "$OUT/framework_patched.jar" "$ROOT/switcher/patches/a16_connectivity_compat.py" "$OUT/framework_patched.jar.a16"
+        mv -f "$OUT/framework_patched.jar.a16" "$OUT/framework_patched.jar"
+    fi
     rm -f "$WORK/framework-cam.jar"
 fi
 # ONEOS_NO_CAMERA_NATIVE=1: the Java bridge only (One UI 9.5 first boots: its BnCameraServiceListener
@@ -1185,6 +1199,10 @@ rm -f "$OUT/telephony-common_patched.jar"
 if [ -f "$OUT/framework_patched.jar" ] && in_image /system/framework/telephony-common.jar; then
     "$DEBUGFS" -R "dump /system/framework/telephony-common.jar $WORK/telephony-common.jar" "$IMG" 2>/dev/null
     "$ROOT/scripts/patch-built-jar.sh" "$WORK/telephony-common.jar" "$ROOT/switcher/patches/guest_smsc_international.py" "$WORK/telephony-common_smsc.jar"
+    if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
+        "$ROOT/scripts/patch-built-jar.sh" "$WORK/telephony-common_smsc.jar" "$ROOT/switcher/patches/a16_connectivity_compat.py" "$WORK/telephony-common_a16.jar"
+        mv -f "$WORK/telephony-common_a16.jar" "$WORK/telephony-common_smsc.jar"
+    fi
     "$ROOT/scripts/patch-built-jar.sh" "$WORK/telephony-common_smsc.jar" "$ROOT/switcher/patches/guest_sms_invalid_response.py" "$OUT/telephony-common_patched.jar"
     rm -f "$WORK/telephony-common.jar" "$WORK/telephony-common_smsc.jar"
 fi
@@ -1243,6 +1261,7 @@ python3 -I "$ROOT/scripts/check-dex.py" $JARS
         [ -f "$OUT/libcamera_client_patched.so" ] && echo "# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)"
         [ -f "$OUT/vivo-services_patched.jar" ] && echo "# vivo: vivo-services_patched.jar (patches/vivo_guards.py: no IOemNetd to One UI's netd, vivo-only HAL extensions; and the storage guards)"
         [ -f "$OUT/vivo-telephony-common-platform-ex_patched.jar" ] && echo "# vivo: vivo-telephony-common-platform-ex_patched.jar (patches/vivo_telephony.py: MtkRIL ready without MediaTek's mtkradioex services)"
+        [ "${ONEOS_A16_HOST:-0}" = 1 ] && echo "# A17-on-A16 patches (ONEOS_A16_HOST=1): a16_adbd_wifi_legacy.py, a16_lmkd_procprio.py, a16_call_listener_stub.py, a16_connectivity_compat.py, a16_boot_phase_attribution.py"
         (cd "$OUT" && sha256sum services_patched.jar $([ -f oplus-services_patched.jar ] && echo oplus-services_patched.jar) \
             $([ -f vivo-services_patched.jar ] && echo vivo-services_patched.jar) \
             $([ -f vivo-telephony-common-platform-ex_patched.jar ] && echo vivo-telephony-common-platform-ex_patched.jar) \
@@ -1895,6 +1914,13 @@ if ! in_image /system/framework/framework-telecom.jar; then
     EXTRA="$EXTRA telephonycore conscrypt profiling"
     echo "no platform framework-telecom.jar: also the image's $EXTRA"
 fi
+if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
+    for mod in conscrypt profiling os.statsd media media.swcodec resolv ipsec uwb \
+               devicelock scheduling neuralnetworks tzdata uprobestats telephonycore; do
+        case " $EXTRA " in *" $mod "*) ;; *) EXTRA="$EXTRA $mod" ;; esac
+    done
+    echo "A16 host mode (ONEOS_A16_HOST=1): extracting A17 payloads ($EXTRA)"
+fi
 # Android 17 images (including non-OneUI ROMs like Infinity-X) can carry npumanager and webapp
 # APEXes that One UI 8/9.0 hosts lack; SystemServiceRegistry preloads their FrameworkInitializers.
 APEX_LS=$("$DEBUGFS" -R "ls /system/apex" "$IMG" 2>/dev/null || true)
@@ -1930,6 +1956,26 @@ for name in art i18n runtime sdkext nfcservices tethering crashrecovery cellbroa
         echo "payload $name: not in the image (the host's module stays)"
     fi
 done
+rm -f "$OUT/tethering_connectivity_native_a17.so"
+if [ "${ONEOS_A16_HOST:-0}" = 1 ] && [ -s "$OUT/tethering_payload.img" ]; then
+    "$DEBUGFS" -R "dump /lib64/libcom.android.tethering.connectivity_native.so $OUT/tethering_connectivity_native_a17.so" \
+        "$OUT/tethering_payload.img" 2>/dev/null || true
+    if [ ! -s "$OUT/tethering_connectivity_native_a17.so" ] && command -v fsck.erofs >/dev/null 2>&1; then
+        rm -rf "$WORK/teth_erofs"
+        mkdir -p "$WORK/teth_erofs"
+        fsck.erofs --extract="$WORK/teth_erofs" "$OUT/tethering_payload.img" >/dev/null 2>&1 || true
+        [ -s "$WORK/teth_erofs/lib64/libcom.android.tethering.connectivity_native.so" ] &&
+            cp "$WORK/teth_erofs/lib64/libcom.android.tethering.connectivity_native.so" "$OUT/tethering_connectivity_native_a17.so"
+        rm -rf "$WORK/teth_erofs"
+    fi
+    if [ -s "$OUT/tethering_connectivity_native_a17.so" ]; then
+        chmod 644 "$OUT/tethering_connectivity_native_a17.so"
+        echo "built $OUT/tethering_connectivity_native_a17.so (for A17 libandroid.so on One UI 8 host)"
+    else
+        rm -f "$OUT/tethering_connectivity_native_a17.so"
+        echo "WARNING: libcom.android.tethering.connectivity_native.so not extracted from tethering_payload.img" >&2
+    fi
+fi
 
 # OneOS inside the guest (app-android/guest): "Back to One UI" from its screen
 # or its Quick Settings tile. guest_prepare.sh puts it in every guest's /oem as

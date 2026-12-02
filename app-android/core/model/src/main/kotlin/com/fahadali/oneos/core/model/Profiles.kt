@@ -231,6 +231,8 @@ object Profiles {
     private val ONEUI95_A16_CHOICE = ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = false)
     /** Tester builds: Project Infinity-X (Android 17) on a One UI 8 phone ([PackageSets.INFINITYX_A16]). */
     private val INFINITYX_A16_CHOICE = ImageChoice(Images.ID_INFINITYX, PackageSets.ID_INFINITYX_A16, tested = false)
+    /** Tester builds: ColorOS 17 IN 1105 MVP (Android 17) on a Snapdragon One UI 8 phone ([PackageSets.COLOROS17_A16]). */
+    private val COLOROS17_A16_CHOICE = ImageChoice(Images.ID_FIND_X9U_IN_1105, PackageSets.ID_COLOROS17_A16, tested = false)
 
     /**
      * HyperOS (0.4.31, owner: "Allow all users to try"), made for the Z Fold8 Ultra
@@ -1485,7 +1487,10 @@ object Profiles {
                 if (it.imageId == Images.ID_ONEUI95 && it.packageSetId == PackageSets.ID_ONEUI95) it.copy(packageSetId = PackageSets.ID_ONEUI95_A16) else it
             })
             p.choices.any { it.imageId == Images.ID_ONEUI95 } -> p
-            else -> p.copy(choices = p.choices + ONEUI95_A16_CHOICE + INFINITYX_A16_CHOICE)
+            else -> p.copy(
+                choices = p.choices + ONEUI95_A16_CHOICE + INFINITYX_A16_CHOICE +
+                    listOfNotNull(COLOROS17_A16_CHOICE.takeIf { p.socModel.startsWith("SM") && p.form == FormFactor.BAR }),
+            )
         }
     }
 

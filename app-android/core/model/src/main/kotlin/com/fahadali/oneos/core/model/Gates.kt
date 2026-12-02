@@ -359,7 +359,7 @@ object SwitchGates {
                 },
             )
         }
-        out += Gate(installd(input, image))
+        out += Gate(installd(input, image, profile))
         out += Gate(oldSwitcher(input.oldSwitcherInstalled))
         out += Gate(stageIdle(input.stage))
         space(phase, input, image, set)?.let { out += Gate(it) }
@@ -509,7 +509,7 @@ object SwitchGates {
         val have = f.androidRelease.ifEmpty { AndroidRelease.name(f.sdk) }
         // Tester build: One UI 9.5 on One UI 8 (Experimental). Chosen, or with nothing chosen yet the only system
         // this phone's One UI can run.
-        val experimental = Experimental.a17OnA16Pair(f.sdk, image, a17OnA16) ||
+        val experimental = Experimental.a17OnA16Pair(f.sdk, image, a17OnA16, profile) ||
             (image == null && f.sdk !in sdks && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images))
         return if (f.sdk in sdks) {
             Finding(ID_ANDROID, Level.OK, "Android ${AndroidRelease.name(f.sdk)}", "SDK ${f.sdk}, the same as the image.")
@@ -592,13 +592,13 @@ object SwitchGates {
         }
     }
 
-    private fun installd(input: GateInput, image: ImageRef? = null): Finding {
+    private fun installd(input: GateInput, image: ImageRef? = null, profile: PhoneProfile? = null): Finding {
         // The chosen image's Android version decides the table (0.4.66: One UI 8.5/8.0 for SDK 36 images).
         // With no system chosen yet, the phone's own (0.4.85: Android 17's table was used, so every
         // One UI 8.5 phone with nothing set up, or with a stage of another file set, read "One UI was updated").
         val sdk = image?.sdk ?: input.facts.sdk.takeIf { InstalldExpected.carried(it) != null } ?: 37
         // Tester build: One UI 9.5 (SDK 37, codes read at runtime) on One UI 8 takes One UI 8's tables too.
-        val a17 = Experimental.a17OnA16Pair(input.facts.sdk, image, input.a17OnA16)
+        val a17 = Experimental.a17OnA16Pair(input.facts.sdk, image, input.a17OnA16, profile)
         val p = InstalldExpected.problems(input.installd, if (sdk == 36) input.expectedInstalldA16 else input.expectedInstalld, sdk, a17)
         return if (p.isEmpty()) {
             Finding(

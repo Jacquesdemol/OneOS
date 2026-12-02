@@ -422,7 +422,20 @@ done
 # read-only; One UI's processes keep their own /odm. Plain files only, or the
 # guest keeps the plain bind. ONEOS_GUEST_ODM_AI=0 leaves it out.
 ODM_AI_TAR="$STAGE/oplus_odm_ai.tar"
-if [ "${ONEOS_GUEST_ODM_AI:-1}" = 1 ] && [ -f "$ODM_AI_TAR" ] && [ ! -L "$ODM_AI_TAR" ]; then
+ODM_AI_MVP_SKIP=0
+if [ -z "${ONEOS_GUEST_ODM_AI:-}" ] && [ "${ONEOS_COLOROS_MVP:-0}" = 1 ]; then
+    ODM_AI_MVP_SKIP=1
+elif [ -z "${ONEOS_GUEST_ODM_AI:-}" ] && [ "${ONEOS_COLOROS_MVP:-1}" = 1 ] &&
+     [ "$(getprop ro.build.version.sdk)" = 36 ] &&
+     [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ] &&
+     [ -f "$ROOTFS/system/framework/oplus-services.jar" ] &&
+     ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
+     ! grep -q '^ro\.infinity\.' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    ODM_AI_MVP_SKIP=1
+fi
+if [ "$ODM_AI_MVP_SKIP" = 1 ] && [ -f "$ODM_AI_TAR" ]; then
+    echo "OPPO AI engine: skipped in ColorOS 17 MVP mode (ONEOS_GUEST_ODM_AI=1 restores)"
+elif [ "${ONEOS_GUEST_ODM_AI:-1}" = 1 ] && [ -f "$ODM_AI_TAR" ] && [ ! -L "$ODM_AI_TAR" ]; then
     ODM_AI="$STAGE/odm_ai"
     st="$(stat -c %s:%Y "$ODM_AI_TAR" 2>/dev/null)"
     if [ -f "$ODM_AI/.from_tar" ] && [ "$(cat "$ODM_AI/.from_tar" 2>/dev/null)" = "$st" ] &&
@@ -494,11 +507,18 @@ if ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null 
      grep -q '^  "set": "infinityx-a16",$' "$STAGE/.oneos_stage" 2>/dev/null; }; then
     INFINITYX_A16_IMAGE=1
 fi
+COLOROS_A16_IMAGE=0
+if ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
+   [ "$INFINITYX_A16_IMAGE" != 1 ] &&
+   { [ -f "$ROOTFS/system/framework/oplus-services.jar" ] || [ -d "$ROOTFS/my_product" ]; } &&
+   { grep -qE '^  "(set|image)": "(coloros17|x9u).*"' "$STAGE/.oneos_stage" 2>/dev/null || [ -d "$ROOTFS/my_product" ]; }; then
+    COLOROS_A16_IMAGE=1
+fi
 A17_ON_A16=0
 A16_CAMERA=0
-rm -f "$STAGE/a16_camera_on"
+rm -f "$STAGE/a16_camera_on" "$STAGE/coloros_mvp"
 if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
-   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$INFINITYX_A16_IMAGE" = 1 ]; } &&
+   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$INFINITYX_A16_IMAGE" = 1 ] || [ "$COLOROS_A16_IMAGE" = 1 ]; } &&
    [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ]; then
     A17_ON_A16=1
     # 0.5.39: a set with framework_patched_oneui8.jar (patches/a16_camera.py: the same jar with One UI 8's
@@ -506,6 +526,7 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     # bound in place of framework_patched.jar, the image's Samsung Camera kept, config.disable_cameraservice
     # not set (guest_props.sh reads $STAGE/a16_camera_on). Option A (AOSP Camera2 / Aperture / GCam) defaults
     # to 1 on Infinity-X once framework_patched_oneui8.jar is present; ONEOS_A16_CAMERA=0 keeps it off.
+    # On ColorOS 17 (A16 host MVP), camera defaults off unless ONEOS_A16_CAMERA=1 is explicitly tested.
     # 0.5.45: One UI 8.5 (S23 FE 8a093c12, A35 5434447d) is Android 16 QPR2: its cameraserver takes One UI 9.0's
     # CameraCompatibilityInfo where One UI 8 has the int, so the One UI 8 jar's calls failed there (a
     # NullPointerException on every getCameraCharacteristics; Samsung's video call engine restarted ~2,000 times).
@@ -513,7 +534,7 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     A16_OUI=$(getprop ro.build.version.oneui); case "$A16_OUI" in ''|*[!0-9]*) A16_OUI=0 ;; esac
     A16_JAR=framework_patched_oneui8.jar; A16_NAME="One UI 8"
     [ "$A16_OUI" -ge 80500 ] && A16_JAR=framework_patched_oneui85.jar && A16_NAME="One UI 8.5"
-    A16_CAM_DEF=1
+    A16_CAM_DEF=1; [ "$COLOROS_A16_IMAGE" = 1 ] && A16_CAM_DEF=0
     if [ -f "$STAGE/$A16_JAR" ] && [ "${ONEOS_A16_CAMERA:-$A16_CAM_DEF}" = 1 ] &&
        awk -v j="$A16_JAR" '$2 == j { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then
         A16_CAMERA=1
@@ -526,6 +547,21 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
         echo "Experimental Android 17 on One UI 8 (SDK 36, One UI $A16_OUI): camera off (no $A16_JAR in this set)"
     fi
 fi
+COLOROS_MVP=0
+if [ "$COLOROS_A16_IMAGE" = 1 ] && [ "$A17_ON_A16" = 1 ]; then
+    COLOROS_MVP="${ONEOS_COLOROS_MVP:-1}"
+elif [ "${ONEOS_COLOROS_MVP:-0}" = 1 ] && { [ -f "$ROOTFS/system/framework/oplus-services.jar" ] || [ -d "$ROOTFS/my_product" ]; }; then
+    COLOROS_MVP=1
+fi
+if [ "$COLOROS_MVP" = 1 ]; then
+    : > "$STAGE/coloros_mvp"
+    echo "ColorOS 17 MVP isolation active (ONEOS_COLOROS_MVP=0 disables)"
+fi
+MY_PARTS=""
+for _mp in my_product my_region my_stock my_heytap my_bigball my_carrier my_company my_engineering my_manifest; do
+    [ -d "$ROOTFS/$_mp" ] && [ ! -L "$ROOTFS/$_mp" ] && MY_PARTS="$MY_PARTS $_mp"
+done
+[ -n "$MY_PARTS" ] && echo "ColorOS merged my_* partitions in guest:$MY_PARTS"
 # The boot splash (OneOSBootStatus) runs on One UI 8's runtime while the session's SDK prop says 37: it
 # draws the icon only when this marker is there (oneui8test13; its font map load aborts on Android 16).
 rm -f "$STAGE/data/oneos_a17_on_a16"
@@ -4383,6 +4419,11 @@ SEAPP_FILES="$GUEST_SYSTEM_EXT/etc/selinux/system_ext_seapp_contexts $GUEST_PROD
 # file is rewritten too, and in every file a missing <type>_<number> becomes <type> when the policy has
 # that (commenting the rule out would drop those apps to the untrusted_app rules below it).
 [ "$A17_ON_A16" = 1 ] && SEAPP_FILES="$ROOTFS/system/etc/selinux/plat_seapp_contexts $SEAPP_FILES"
+if [ "$COLOROS_A16_IMAGE" = 1 ] || [ "$COLOROS_MVP" = 1 ]; then
+    for _ms in "$ROOTFS"/my_*/etc/selinux/*seapp_contexts; do
+        [ -f "$_ms" ] && [ ! -L "$_ms" ] && SEAPP_FILES="$SEAPP_FILES $_ms"
+    done
+fi
 for f in $SEAPP_FILES; do $BB umount -l "$f" 2>/dev/null; done
 if [ "${ONEOS_GUEST_SEAPP:-1}" = 1 ]; then
     HOST_TYPES="$STAGE/host_sepolicy_types.txt"
@@ -9403,8 +9444,8 @@ fi
 # CameraAdapterUtils), often dozens of times a session, and its launcher icon is
 # the one users tap ("Camera crashed": 0.4.58 reports 45bc960f, d89cc8a5,
 # 74bcf2b6). Samsung Camera is then the camera.
-if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ] || [ "$SAMCAM" = 1 ]; }; then
-    if [ "$SAMCAM" = 1 ]; then OCWHY="Samsung Camera is the camera"; else OCWHY="Aperture is the camera"; fi
+if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ] || [ "$SAMCAM" = 1 ] || { [ "$A17_ON_A16" = 1 ] && [ "$A16_CAMERA" = 0 ]; }; }; then
+    if [ "$SAMCAM" = 1 ]; then OCWHY="Samsung Camera is the camera"; elif [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ]; then OCWHY="Aperture is the camera"; else OCWHY="camera is off in this Android 17 on One UI 8 session"; fi
     for d in "$GUEST_SYSTEM_EXT"/priv-app/OplusCamera "$ROOTFS"/system/priv-app/OplusCamera "$GUEST_PRODUCT"/priv-app/OplusCamera \
              "$ROOTFS"/my_*/app/OplusCamera "$ROOTFS"/my_*/priv-app/OplusCamera; do
         [ -d "$d" ] && [ ! -L "$d" ] || continue
@@ -9429,6 +9470,21 @@ if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Apertur
                 echo "Hid guest ${d#"$ROOTFS"/} (Xiaomi's camera checks for its own phone; $OCWHY; ONEOS_GUEST_OEM_CAMERA=1 keeps it)"
         done
     fi
+fi
+# ColorOS 17 MVP isolation (Fase 3 backlog): hide proprietary OPPO AI, cross-device, telemetry, and HeyTap
+# cloud/store apps that depend on OPPO NPU/SVE2 or vendor HALs so boot stays clean and idle temperature low.
+if [ "$COLOROS_MVP" = 1 ] && [ "${ONEOS_COLOROS_MVP_KEEP_BLOAT:-0}" != 1 ]; then
+    cmvp_hid=0
+    for appname in StdSP OplusAON AONService DeviceHub VDCService OPSynergy KeKeMarket KeKePay FinShellPay GlobalSearch Olc CrashBox; do
+        for d in "$ROOTFS"/my_*/app/"$appname" "$ROOTFS"/my_*/priv-app/"$appname" \
+                 "$GUEST_SYSTEM_EXT"/app/"$appname" "$GUEST_SYSTEM_EXT"/priv-app/"$appname" \
+                 "$GUEST_PRODUCT"/app/"$appname" "$GUEST_PRODUCT"/priv-app/"$appname" \
+                 "$ROOTFS"/system/app/"$appname" "$ROOTFS"/system/priv-app/"$appname"; do
+            [ -d "$d" ] && [ ! -L "$d" ] || continue
+            $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" && cmvp_hid=$((cmvp_hid + 1))
+        done
+    done
+    [ "$cmvp_hid" = 0 ] || echo "ColorOS 17 MVP: hid $cmvp_hid proprietary AI/HeyTap/telemetry package dir(s) (ONEOS_COLOROS_MVP_KEEP_BLOAT=1 keeps)"
 fi
 # Google Play services (GMS_WANT, top; docs/pixel-guest.md). GmsCore is
 # presented as a plain product priv-app, as Pixels had it before Android 17,

@@ -1699,7 +1699,7 @@ ro.miui.backdrop_sampling_enabled=true"
     # (guest_prepare.sh disables sys_global_uni_render_list.xml, which only flips persist after SF
     # already booted with sys.unirender.composeuni.boot=1 and attached UniRenderSurface to Display 1
     # and ScreenRecording's VirtualDisplay). ONEOS_GUEST_UNIRENDER=1 keeps it.
-    if [ "${ONEOS_GUEST_UNIRENDER:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && [ -d "$ROOTFS/my_product" ]; then
+    if [ "${ONEOS_GUEST_UNIRENDER:-0}" != 1 ] && { [ "$(getprop ro.soc.manufacturer)" != QTI ] || [ -f "$STAGE/coloros_mvp" ]; } && [ -d "$ROOTFS/my_product" ]; then
         for key in ro.oplus.sys.unirender.composeuni.enable persist.sys.unirender.composeuni.enable; do
             if grep -qxF "$key" "$HOST"; then
                 hv=$(getprop "$key")
@@ -1963,8 +1963,15 @@ ro.miui.backdrop_sampling_enabled=true"
          grep -q '^  "set": "infinityx-a16",$' "$STAGE/.oneos_stage" 2>/dev/null; }; then
         a17_infx=1
     fi
+    a17_coloros=0
+    if ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
+       [ "$a17_infx" != 1 ] &&
+       { [ -f "$ROOTFS/system/framework/oplus-services.jar" ] || [ -d "$ROOTFS/my_product" ]; } &&
+       { grep -qE '^  "(set|image)": "(coloros17|x9u).*"' "$STAGE/.oneos_stage" 2>/dev/null || [ -d "$ROOTFS/my_product" ]; }; then
+        a17_coloros=1
+    fi
     if [ "$a17_host" = 36 ] && [ "$a17_guest" = 37 ] &&
-       { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$a17_infx" = 1 ]; }; then
+       { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$a17_infx" = 1 ] || [ "$a17_coloros" = 1 ]; }; then
         for key in ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release \
                    ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename; do
             g=$(sed -n "s/^$key=//p" "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
@@ -2108,8 +2115,8 @@ ro.miui.backdrop_sampling_enabled=true"
                 echo "guest_props: $key=$g for the session (One UI image; the phone's One UI: $h)"
         done
     elif ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
-         { [ "$a17_infx" = 1 ] || [ -e "$ROOTFS/system/framework/org.lineageos.platform.jar" ]; }; then
-        # AOSP / Infinity-X guests: hide the host's Samsung/SEP version props for the session so apps do not
+         { [ "$a17_infx" = 1 ] || [ "$a17_coloros" = 1 ] || [ -e "$ROOTFS/system/framework/org.lineageos.platform.jar" ]; }; then
+        # AOSP / Infinity-X / ColorOS guests: hide the host's Samsung/SEP version props for the session so apps do not
         # take Samsung/Knox code paths and crash on missing Sem* classes. Recorded in OVR so remove restores
         # One UI's exact values in the same property slots on in-place return.
         for key in ro.build.version.oneui ro.build.version.sep \

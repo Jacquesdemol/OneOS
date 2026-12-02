@@ -592,7 +592,7 @@ def test_a16_infinityx_heat_and_stability() -> None:
 
     # Option A Camera2 AOSP/GCam enabled by default on infinityx-a16 (ONEOS_A16_CAMERA=0 opts out)
     gp = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
-    assert "A16_CAM_DEF=1\n" in gp
+    assert "A16_CAM_DEF=1;" in gp or "A16_CAM_DEF=1\n" in gp
     assert "[ \"$INFINITYX_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0" not in gp
     gprops = (ROOT / "switcher/assets/guest_props.sh").read_text()
     assert "if [ -f \"$STAGE/a16_camera_on\" ]; then" in gprops
@@ -608,6 +608,214 @@ def test_a16_infinityx_heat_and_stability() -> None:
     assert "com.google.android.apps.docs" in findings_kt
 
 
+def test_coloros17_mvp_wiring():
+    bpg_patch = ROOT / "switcher/patches/a16_boot_phase_attribution.py"
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        ssm_dir = root / "smali_classes2" / "com" / "android" / "server"
+        ssm_dir.mkdir(parents=True, exist_ok=True)
+        ssm = ssm_dir / "SystemServiceManager.smali"
+        ssm.write_text(
+            ".method public final startBootPhase(Landroid/content/Context;I)V\n"
+            "    .locals 5\n"
+            "    :goto_0\n"
+            "    invoke-virtual {p1}, Landroid/util/TimingsTraceLog;->traceEnd()V\n"
+            "    .line 342\n"
+            "    goto :goto_0\n"
+            "    :catch_0\n"
+            "    move-exception p2\n"
+            "    .line 348\n"
+            "    new-instance v0, Ljava/lang/RuntimeException;\n"
+            "    throw v0\n"
+            ".end method\n"
+        )
+        lam = ssm_dir / "SystemServiceManager$$ExternalSyntheticLambda0.smali"
+        lam.write_text(
+            ".method public final run()V\n"
+            "    .locals 4\n"
+            "    invoke-virtual {v0, v1}, Lcom/android/server/SystemService;->onBootPhase(I)V\n"
+            "    :catch_0\n"
+            "    move-exception v1\n"
+            "    .line 12\n"
+            "    new-instance v2, Ljava/lang/RuntimeException;\n"
+            "    throw v2\n"
+            ".end method\n"
+        )
+        r = subprocess.run([sys.executable, str(bpg_patch), str(root)], capture_output=True, text=True, check=True)
+        assert "smali_classes2" in r.stdout
+        assert (ssm_dir / "OneOSBootPhaseGuard.smali").is_file()
+        assert "OneOSBootPhaseGuard;->ignorable" in ssm.read_text()
+        assert "OneOSBootPhaseGuard;->ignorable" in lam.read_text()
+
+    gp = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
+    for token in [
+        "COLOROS_A16_IMAGE=",
+        "COLOROS_MVP=",
+        "ODM_AI_MVP_SKIP=",
+        "my_*/etc/selinux/*seapp_contexts",
+        "ColorOS 17 MVP: hid",
+        "A16_CAM_DEF=1; [ \"$COLOROS_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0",
+    ]:
+        assert token in gp, f"missing in guest_prepare.sh: {token}"
+
+    gprops = (ROOT / "switcher/assets/guest_props.sh").read_text()
+    assert "a17_coloros=1" in gprops
+    assert "[ -f \"$STAGE/coloros_mvp\" ]" in gprops
+
+    sw = (ROOT / "switcher/assets/oneos_switch.sh").read_text()
+    for tag in ["horae", "midasd", "OplusKevent", "HansManager", "CrashBox"]:
+        assert tag in sw, f"missing log silence tag in oneos_switch.sh: {tag}"
+
+    mo = (ROOT / "scripts/make-overlays.sh").read_text()
+    for token in [
+        "a16_call_listener_stub.py",
+        "a16_connectivity_compat.py",
+        "a16_boot_phase_attribution.py",
+        "tethering_connectivity_native_a17.so",
+    ]:
+        assert token in mo, f"missing in make-overlays.sh: {token}"
+
+    bo = (ROOT / ".github/workflows/build-overlays.yml").read_text()
+    assert "a16_host:" in bo and "coloros_mvp:" in bo
+
+    # ColorOS 17 smali shapes: package-private adbd wifi lifecycle, ProcessList v3/v6 LMKD registers,
+    # and SystemServiceManager TimingsTraceAndSlog + .local + v0 constant restore + in-class lambda.
+    adb_patch = ROOT / "switcher/patches/a16_adbd_wifi_legacy.py"
+    lmk_patch = ROOT / "switcher/patches/a16_lmkd_procprio.py"
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        adb = root / "smali/com/android/server/adb/AdbDebuggingManager.smali"
+        adb.parent.mkdir(parents=True, exist_ok=True)
+        adb.write_text(
+            ".class public Lcom/android/server/adb/AdbDebuggingManager;\n"
+            ".method static wifiLifeCycleOverAdbdauthSupported()Z\n"
+            "    .locals 1\n"
+            "    const/4 v0, 0x1\n"
+            "    return v0\n"
+            ".end method\n"
+        )
+        assert subprocess.run([sys.executable, str(adb_patch), str(root)], capture_output=True, text=True, check=True).stdout.strip() == "smali"
+        assert "const/4 v0, 0x0" in adb.read_text()
+
+        pl = root / "smali/com/android/server/am/ProcessList.smali"
+        pl.parent.mkdir(parents=True, exist_ok=True)
+        pl.write_text(
+            ".class public final Lcom/android/server/am/ProcessList;\n"
+            ".method public static batchSetOomAdj(Ljava/util/ArrayList;)V\n"
+            "    .locals 11\n"
+            "    :cond_2\n"
+            "    invoke-virtual {v2, v7}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    .line 1647\n"
+            "    invoke-virtual {v2, v9}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    .line 1648\n"
+            "    invoke-virtual {v2, v8}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    .line 1649\n"
+            "    const/4 v6, 0x0\n"
+            "    invoke-virtual {v2, v6}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    .line 1651\n"
+            "    invoke-virtual {v2, v6}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    .line 1652\n"
+            "    add-int/lit8 v3, v3, 0x1\n"
+            "    :cond_4\n"
+            "    invoke-static {v2, v6}, Lcom/android/server/am/ProcessList;->writeLmkd(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;)Z\n"
+            "    return-void\n"
+            ".end method\n"
+            ".method public static setOomAdj(IIIZ)V\n"
+            "    .locals 9\n"
+            "    const/16 v2, 0x18\n"
+            "    invoke-static {v2}, Ljava/nio/ByteBuffer;->allocate(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, p2}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    const/4 v3, 0x0\n"
+            "    invoke-virtual {v2, v3}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    invoke-virtual {v2, p3}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        assert subprocess.run([sys.executable, str(lmk_patch), str(root)], capture_output=True, text=True, check=True).stdout.strip() == "smali"
+        pl_txt = pl.read_text()
+        assert "const/16 v2, 0x14" in pl_txt
+        assert "if-lez v3, :cond_oneos_empty_lmk_batch" in pl_txt
+        assert pl_txt.count("invoke-virtual {v2, v6}, Ljava/nio/ByteBuffer;->putInt(I)Ljava/nio/ByteBuffer;") == 1
+
+        ssm = root / "smali/com/android/server/SystemServiceManager.smali"
+        ssm.parent.mkdir(parents=True, exist_ok=True)
+        ssm.write_text(
+            ".method public startBootPhase(Lcom/android/server/utils/TimingsTraceAndSlog;I)V\n"
+            "    .locals 11\n"
+            "    const-string v0, \"OnBootPhase_\"\n"
+            "    :goto_3\n"
+            "    invoke-virtual {p1}, Lcom/android/server/utils/TimingsTraceAndSlog;->traceEnd()V\n"
+            "    goto :goto_3\n"
+            "    :catch_0\n"
+            "    move-exception v0\n"
+            "    .local v0, \"ex\":Ljava/lang/Exception;\n"
+            "    new-instance v4, Ljava/lang/RuntimeException;\n"
+            "    new-instance v6, Ljava/lang/StringBuilder;\n"
+            "    throw v4\n"
+            ".end method\n"
+            ".method private synthetic lambda$startBootPhase$0(Lcom/android/server/SystemService;)V\n"
+            "    .locals 6\n"
+            "    invoke-virtual {p1, v2}, Lcom/android/server/SystemService;->onBootPhase(I)V\n"
+            "    :catch_0\n"
+            "    move-exception v2\n"
+            "    .local v2, \"ex\":Ljava/lang/Exception;\n"
+            "    new-instance v3, Ljava/lang/RuntimeException;\n"
+            "    throw v3\n"
+            ".end method\n"
+        )
+        assert "smali" in subprocess.run([sys.executable, str(bpg_patch), str(root)], capture_output=True, text=True, check=True).stdout
+        ssm_txt = ssm.read_text()
+        assert "const-string v0, \"OnBootPhase_\"" in ssm_txt
+        assert "Lcom/android/server/utils/TimingsTraceAndSlog;->traceEnd()V" in ssm_txt
+        assert ssm_txt.count("OneOSBootPhaseGuard;->ignorable") == 2
+
+    # coloros17-a16 package set, guards, remote.txt coverage, and Snapdragon profile wiring
+    import hashlib
+    pkg_dir = ROOT / "packages/coloros17-a16"
+    sha_txt = (ROOT / "app-android/packages/coloros17-a16.sha256").read_text()
+    guards_txt = (pkg_dir / "guards.txt").read_text()
+    assert (ROOT / "app-android/packages/coloros17-a16.guards.txt").read_text() == guards_txt
+    assert (ROOT / "app-android/core/model/src/test/resources/packages/coloros17-a16.sha256").read_text() == sha_txt
+    assert (ROOT / "app-android/core/model/src/test/resources/packages/coloros17-a16.guards.txt").read_text() == guards_txt
+    remote = {
+        line.split()[0]
+        for line in (ROOT / "app-android/packages/remote.txt").read_text().splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+    sha_entries = dict(
+        reversed(line.split()[:2])
+        for line in sha_txt.splitlines()
+        if line.strip() and not line.startswith("#")
+    )
+    assert len(sha_entries) == 49, f"expected 49 entries, got {len(sha_entries)}"
+    for name, want_sha in sha_entries.items():
+        local = pkg_dir / name
+        if local.is_file():
+            got = hashlib.sha256(local.read_bytes()).hexdigest()
+            assert got == want_sha, f"{name} local sha mismatch"
+        else:
+            assert want_sha in remote, f"{name} ({want_sha}) neither local nor in remote.txt"
+    guard_entries = dict(
+        reversed(line.split()[:2])
+        for line in guards_txt.splitlines()
+        if line.strip() and not line.startswith("#")
+    )
+    assert set(guard_entries) == {
+        "services_patched.jar", "oplus-services_patched.jar", "vold_patched",
+        "service.incremental_patched.so", "framework_patched.jar",
+        "telephony-common_patched.jar", "oplus-framework_patched.jar",
+    }
+    for name, gsha in guard_entries.items():
+        assert sha_entries[name] == gsha, f"guards.txt mismatch for {name}"
+
+    root_sh = (ROOT / "app-android/app/src/full/assets/root/oneos_root.sh").read_text()
+    assert "SET_COLOROSEIGHT=" in root_sh
+    assert "coloros17-a16) echo \"$SET_COLOROSEIGHT\" ;;" in root_sh
+    assert "coloros17-a16) echo coloros17-findx9u-in-1105 ;;" in root_sh
+    assert "A17_ON_A16_COLOROS_PROFILES=\"e55 s-fe-8450 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-plus-8450\"" in root_sh
+    assert "coloros17-a16" in (ROOT / "app-android/app/build.gradle.kts").read_text()
+
+
 def main() -> int:
     tests = [
         test_rtts_patcher,
@@ -619,6 +827,7 @@ def main() -> int:
         test_return_ip_rule_norm,
         test_wired_fixes,
         test_a16_infinityx_heat_and_stability,
+        test_coloros17_mvp_wiring,
     ]
     for fn in tests:
         fn()

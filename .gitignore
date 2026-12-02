@@ -18,6 +18,7 @@ build/
 !packages/infinityx-a16/uprobestats_payload.img
 !packages/infinityx-a16/uwb_payload.img
 !packages/infinityx-a16/webapp_payload.img
+!packages/coloros17-a16/*_payload.img
 switcher/keystore/
 # Signing material lives outside the repository (~/.oneos-release).
 *.jks

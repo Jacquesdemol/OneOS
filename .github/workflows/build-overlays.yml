@@ -17,6 +17,16 @@ on:
         required: false
         default: false
         type: boolean
+      a16_host:
+        description: "Build Android 17 guest overlays for One UI 8 / Android 16 hosts (ONEOS_A16_HOST=1; auto-on when package_name ends with -a16)"
+        required: false
+        default: false
+        type: boolean
+      coloros_mvp:
+        description: "Lean ColorOS 17 MVP overlay build (ONEOS_COLOROS_MVP=1, skips Oplus camera ABI & OPPO AI ODM bundle)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -254,9 +264,25 @@ jobs:
           echo "SYSTEM_IMG=$SYS_IMG" >> "$GITHUB_ENV"
 
       - name: Generate overlays via scripts/make-overlays.sh
+        env:
+          PKG_NAME: ${{ inputs.package_name }}
+          A16_HOST_INPUT: ${{ inputs.a16_host }}
+          COLOROS_MVP_INPUT: ${{ inputs.coloros_mvp }}
         run: |
           set -euo pipefail
           mkdir -p out/overlays
+          A16_FLAG=0
+          case "$PKG_NAME" in *-a16) A16_FLAG=1 ;; esac
+          [ "$A16_HOST_INPUT" = "true" ] && A16_FLAG=1
+          MVP_FLAG=0
+          if [ "$COLOROS_MVP_INPUT" = "true" ]; then MVP_FLAG=1; fi
+          case "$PKG_NAME" in coloros17-a16|x9u*-a16) MVP_FLAG=1 ;; esac
+          export ONEOS_A16_HOST="$A16_FLAG"
+          export ONEOS_COLOROS_MVP="$MVP_FLAG"
+          if [ "$MVP_FLAG" = 1 ]; then
+            export ONEOS_NO_CAMERA_ABI=1
+            export ONEOS_NO_CAMERA_NATIVE=1
+          fi
           bash scripts/make-overlays.sh "$SYSTEM_IMG" out/overlays
 
       - name: Validate guards and dex references

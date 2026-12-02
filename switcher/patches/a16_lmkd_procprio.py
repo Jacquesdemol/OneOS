@@ -25,33 +25,32 @@ TARGET_SUFFIX = "/com/android/server/am/ProcessList.smali"
 MARK = "    # OneOS: A16 host lmkd 4-int PROCPRIO/PROCS_PRIO layout (a16_lmkd_procprio.py)"
 
 BATCH_RE = re.compile(
-    r"(\.method public static batchSetOomAdj\(Ljava/util/ArrayList;\)V\n"
+    r"(?P<head>\.method public static batchSetOomAdj\(Ljava/util/ArrayList;\)V\n"
     r".*?"
-    r"    invoke-virtual \{v2, v8\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
+    r"    invoke-virtual \{(?P<buf>[pv]\d+), [pv]\d+\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
     r"(?:\s+\.line \d+\n+)?"
-    r"    invoke-virtual \{v2, v10\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
+    r"    invoke-virtual \{(?P=buf), [pv]\d+\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
     r"(?:\s+\.line \d+\n+)?"
-    r"    invoke-virtual \{v2, v9\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
+    r"    invoke-virtual \{(?P=buf), [pv]\d+\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
+    r"(?:(?:\s+\.line \d+\n+)|(?:\s+const/4 [pv]\d+, 0x0\n+))*"
+    r"    invoke-virtual \{(?P=buf), (?P<zero>[pv]\d+)\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+)"
     r"(?:\s+\.line \d+\n+)?"
-    r"    invoke-virtual \{v2, v4\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+)"
-    r"(?:\s+\.line \d+\n+)?"
-    r"    invoke-virtual \{v2, v4\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
-    r"(    add-int/lit8 v6, v6, 0x1\n"
+    r"    invoke-virtual \{(?P=buf), (?P=zero)\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
+    r"(?P<mid>(?:\s+\.line \d+\n+)?    add-int/lit8 (?P<cnt>[pv]\d+), (?P=cnt), 0x1\n"
     r".*?"
-    r"    :cond_4\n)"
-    r"(    invoke-static \{v2, v7\}, Lcom/android/server/am/ProcessList;->writeLmkd\(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;\)Z\n)",
+    r"    :cond_\w+\n)"
+    r"(?P<write>    invoke-static \{(?P=buf), [pv]\d+\}, Lcom/android/server/am/ProcessList;->writeLmkd\(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;\)Z\n)",
     re.S,
 )
 
 SINGLE_RE = re.compile(
-    r"(\.method public static setOomAdj\(IIIZ\)V\n"
+    r"(?P<head>\.method public static setOomAdj\(IIIZ\)V\n"
     r".*?)"
-    r"    const/16 v2, 0x18\n"
-    r"(.*?"
-    r"    invoke-virtual \{v2, p2\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+)"
-    r"    const/4 p1, 0x0\n+"
-    r"(?:\s+\.line \d+\n+)?"
-    r"    invoke-virtual \{v2, p1\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+",
+    r"    const/16 (?P<sbuf>[pv]\d+), 0x18\n"
+    r"(?P<body>.*?"
+    r"    invoke-virtual \{(?P=sbuf), p2\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+"
+    r"(?:(?:\s+\.line \d+\n+)|(?:\s+const/4 (?P<sz>[pv]\d+), 0x0\n+))*)"
+    r"    invoke-virtual \{(?P=sbuf), (?P=sz)\}, Ljava/nio/ByteBuffer;->putInt\(I\)Ljava/nio/ByteBuffer;\n+",
     re.S,
 )
 
@@ -68,13 +67,14 @@ def patch_process_list(path: Path) -> bool:
     if not m_batch:
         sys.exit("a16_lmkd_procprio: unexpected batchSetOomAdj(ArrayList)V smali shape")
 
+    cnt_reg = m_batch.group("cnt")
     text = (
         text[:m_batch.start()]
-        + m_batch.group(1)
+        + m_batch.group("head")
         + MARK + "\n"
-        + m_batch.group(2)
-        + "    if-lez v6, :cond_oneos_empty_lmk_batch\n\n"
-        + m_batch.group(3)
+        + m_batch.group("mid")
+        + f"    if-lez {cnt_reg}, :cond_oneos_empty_lmk_batch\n\n"
+        + m_batch.group("write")
         + "\n    :cond_oneos_empty_lmk_batch\n"
         + text[m_batch.end():]
     )
@@ -83,11 +83,12 @@ def patch_process_list(path: Path) -> bool:
     if not m_single:
         sys.exit("a16_lmkd_procprio: unexpected setOomAdj(IIIZ)V smali shape")
 
+    sbuf_reg = m_single.group("sbuf")
     text = (
         text[:m_single.start()]
-        + m_single.group(1)
-        + "    const/16 v2, 0x14\n"
-        + m_single.group(2)
+        + m_single.group("head")
+        + f"    const/16 {sbuf_reg}, 0x14\n"
+        + m_single.group("body")
         + text[m_single.end():]
     )
 

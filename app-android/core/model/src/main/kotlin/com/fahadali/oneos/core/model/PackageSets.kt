@@ -178,6 +178,7 @@ object PackageSets {
     const val ID_ONEUI95_F8 = "oneui95-f8"
     const val ID_ONEUI95_A16 = "oneui95-a16"
     const val ID_INFINITYX_A16 = "infinityx-a16"
+    const val ID_COLOROS17_A16 = "coloros17-a16"
     const val ID_OXYGEN17_PAD = "oxygen17pad"
     const val ID_PIXELOS = "pixelos"
 
@@ -1068,7 +1069,7 @@ object PackageSets {
      * too, against the One UI 9 rule (its BPF maps are One UI's loader's), as the experiment.
      */
     /** Sets only a tester build's profiles offer (no APK series packs them; a tester build packs every set). */
-    val TESTER_ONLY: Set<String> = setOf(ID_ONEUI95_A16, ID_INFINITYX_A16)
+    val TESTER_ONLY: Set<String> = setOf(ID_ONEUI95_A16, ID_INFINITYX_A16, ID_COLOROS17_A16)
 
     /**
      * Tester builds (-Poneos.a17OnA16=true): Project Infinity-X (Android 17, SDK 37) on One UI 8 phones (SDK 36).
@@ -1103,6 +1104,37 @@ object PackageSets {
             .map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) },
         omitted = listOf(TETHERING, CELLBROADCAST),
         approxBytes = 672_067_887L,
+        hasReturnApp = true,
+    )
+
+    /**
+     * Tester builds (-Poneos.a17OnA16=true): ColorOS 17 IN 1105 MVP (Android 17, SDK 37) on Snapdragon One UI 8 phones (SDK 36).
+     * Safe MVP set (ONEOS_COLOROS_MVP=1): guarded services, oplus-services, framework (no camera ABI), telephony-common,
+     * oplus-framework (IMS provision), vold_patched + service.incremental_patched.so (gvld), surfaceflinger_patched,
+     * ims-ext-common, oplus-telephony-common, OneOSGuest, KeKeThemeSpace, ColorPanoramicSystemUI, OplusGestureUI,
+     * A17 connectivity native shim, apex requirements, and 31 ColorOS A17 APEX payloads (camera, oplus_odm_ai, tethering, tzdata omitted).
+     */
+    val COLOROS17_A16 = PackageSet(
+        id = ID_COLOROS17_A16,
+        imageId = Images.ID_FIND_X9U_IN_1105,
+        sourceDir = "packages/coloros17-a16",
+        files = COMMON + OPLUS_FRAMEWORK_IMS + PackageFile(CELLBROADCAST, FileRole.APEX_PAYLOAD) +
+            PackageFile("framework_patched.jar", FileRole.GUARD_JAR) +
+            PackageFile("telephony-common_patched.jar", FileRole.GUARD_JAR) +
+            PackageFile(THEME_STORE_APK, FileRole.GUEST_FIX) +
+            PackageFile("ColorPanoramicSystemUI.apk", FileRole.GUEST_FIX) +
+            PackageFile("OplusGestureUI_patched.apk", FileRole.GUEST_FIX) +
+            PackageFile("OplusGestureUI_patched.apk.src_sha256", FileRole.GUEST_FIX) +
+            PackageFile("oneos-apex-requires.txt", FileRole.GUEST_FIX) +
+            PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) +
+            ((A16_EXTRA_PAYLOADS - "tzdata") + listOf("telephonycore", "npumanager", "webapp"))
+                .map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) },
+        omitted = listOf(
+            TETHERING, WALLPAPER_GRID_RRO, ODM_AI, "samcam.tar", "samcam_a.tar",
+            "libcamera_client_patched.so", "libcamera_client_patched_oneui95.so",
+            "framework_patched_oneui95.jar", "tzdata_payload.img",
+        ),
+        approxBytes = 791_247_026L,
         hasReturnApp = true,
     )
 
@@ -1162,7 +1194,7 @@ object PackageSets {
         hasReturnApp = true,
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, INFINITYX_A16, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, PIXELOS)
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, INFINITYX_A16, COLOROS17_A16, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, PIXELOS)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }
