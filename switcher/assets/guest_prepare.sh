@@ -7910,7 +7910,7 @@ find_guest_system_apex_file() {
         "${_fga_mod}.capex" "${_fga_mod}.apex" \
         "${_fga_mod}_compressed.apex" "${_fga_mod}_compressed.capex" \
         "com.google.android.${_fga_short}.capex" "com.google.android.${_fga_short}.apex" \
-        "com.google.android.${_fga_short}_compressed.apex"; do
+        "com.google.android.${_fga_short}_compressed.apex" "com.google.android.${_fga_short}_tplus_compressed.apex"; do
         if [ -f "$_fga_dir/$_fga_cand" ]; then
             echo "$_fga_cand"
             return 0
@@ -9559,7 +9559,9 @@ if [ "$COLOROS_MVP" = 1 ] && [ "${ONEOS_COLOROS_MVP_KEEP_BLOAT:-0}" != 1 ]; then
                  "$GUEST_PRODUCT"/app/"$appname" "$GUEST_PRODUCT"/priv-app/"$appname" \
                  "$ROOTFS"/system/app/"$appname" "$ROOTFS"/system/priv-app/"$appname"; do
             [ -d "$d" ] && [ ! -L "$d" ] || continue
-            $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" && cmvp_hid=$((cmvp_hid + 1))
+            $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" &&
+                { $BB chcon u:object_r:system_file:s0 "$d" 2>/dev/null || true; } &&
+                cmvp_hid=$((cmvp_hid + 1))
         done
     done
     [ "$cmvp_hid" = 0 ] || echo "ColorOS 17 MVP: hid $cmvp_hid proprietary AI/HeyTap/telemetry package dir(s) (ONEOS_COLOROS_MVP_KEEP_BLOAT=1 keeps)"

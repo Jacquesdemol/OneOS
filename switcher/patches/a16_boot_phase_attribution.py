@@ -266,6 +266,15 @@ def main():
     home = find(root, SSM_REL)
     ssm_path = os.path.join(root, home, SSM_REL)
     ssm_text = open(ssm_path).read()
+    if "OneOSBootPhaseGuard" in ssm_text:
+        gp = os.path.join(root, find(root, GUARD_REL), GUARD_REL)
+        cur = open(gp).read()
+        if "System generic caller must set the Attribution tag" in cur:
+            sys.exit(f"a16_boot_phase_attribution: {SSM_REL} already patched")
+        with open(gp, "w") as f:
+            f.write(GUARD)
+        print(find(root, GUARD_REL))
+        return
     if "ISRB_BOOT" in ssm_text:
         dirs = {patch(root, SSM_REL, SSM_OLD, SSM_NEW, ".method public final startBootPhase("),
                 patch(root, LAMBDA_REL, LAMBDA_OLD, LAMBDA_NEW, "SystemService;->onBootPhase(I)V")}

@@ -1112,7 +1112,8 @@ object PackageSets {
      * Safe MVP set (ONEOS_COLOROS_MVP=1): guarded services, oplus-services, framework (no camera ABI), telephony-common,
      * oplus-framework (IMS provision), vold_patched + service.incremental_patched.so (gvld), surfaceflinger_patched,
      * ims-ext-common, oplus-telephony-common, OneOSGuest, KeKeThemeSpace, ColorPanoramicSystemUI, OplusGestureUI,
-     * A17 connectivity native shim, apex requirements, and 31 ColorOS A17 APEX payloads (camera, oplus_odm_ai, tethering, tzdata omitted).
+     * A17 connectivity native shim, apex requirements, and 33 ColorOS A17 APEX payloads including nfcservices & tzdata
+     * (camera and oplus_odm_ai/tethering omitted).
      */
     val COLOROS17_A16 = PackageSet(
         id = ID_COLOROS17_A16,
@@ -1127,14 +1128,14 @@ object PackageSets {
             PackageFile("OplusGestureUI_patched.apk.src_sha256", FileRole.GUEST_FIX) +
             PackageFile("oneos-apex-requires.txt", FileRole.GUEST_FIX) +
             PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) +
-            ((A16_EXTRA_PAYLOADS - "tzdata") + listOf("telephonycore", "npumanager", "webapp"))
+            (A16_EXTRA_PAYLOADS + listOf("nfcservices", "telephonycore", "npumanager", "webapp"))
                 .map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) },
         omitted = listOf(
             TETHERING, WALLPAPER_GRID_RRO, ODM_AI, "samcam.tar", "samcam_a.tar",
             "libcamera_client_patched.so", "libcamera_client_patched_oneui95.so",
-            "framework_patched_oneui95.jar", "tzdata_payload.img",
+            "framework_patched_oneui95.jar",
         ),
-        approxBytes = 791_290_786L,
+        approxBytes = 803_428_862L,
         hasReturnApp = true,
     )
 

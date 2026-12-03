@@ -644,9 +644,32 @@ def test_coloros17_mvp_wiring():
         )
         r = subprocess.run([sys.executable, str(bpg_patch), str(root)], capture_output=True, text=True, check=True)
         assert "smali_classes2" in r.stdout
-        assert (ssm_dir / "OneOSBootPhaseGuard.smali").is_file()
+        guard_file = ssm_dir / "OneOSBootPhaseGuard.smali"
+        assert guard_file.is_file()
         assert "OneOSBootPhaseGuard;->ignorable" in ssm.read_text()
         assert "OneOSBootPhaseGuard;->ignorable" in lam.read_text()
+        # Outdated guard missing ColorOS 17 Attribution tag string should refresh cleanly in-place
+        guard_file.write_text(guard_file.read_text().replace("System generic caller must set the Attribution tag", "old-string"))
+        r2 = subprocess.run([sys.executable, str(bpg_patch), str(root)], capture_output=True, text=True, check=True)
+        assert "smali_classes2" in r2.stdout
+        assert "System generic caller must set the Attribution tag" in guard_file.read_text()
+
+    sha_main = (ROOT / "app-android/packages/coloros17-a16.sha256").read_text()
+    sha_test = (ROOT / "app-android/core/model/src/test/resources/packages/coloros17-a16.sha256").read_text()
+    assert sha_main == sha_test, "coloros17-a16.sha256 out of sync with test resources"
+    for req_payload in ("nfcservices_payload.img", "tzdata_payload.img"):
+        assert req_payload in sha_main, f"missing {req_payload} in coloros17-a16.sha256"
+
+    root_sh = (ROOT / "app-android/app/src/full/assets/root/oneos_root.sh").read_text()
+    m_col = re.search(r'^SET_COLOROSEIGHT="([^"]+)"', root_sh, re.M)
+    assert m_col, "SET_COLOROSEIGHT missing in oneos_root.sh"
+    for req_payload in ("nfcservices_payload.img", "tzdata_payload.img"):
+        assert req_payload in m_col.group(1).split(), f"missing {req_payload} in SET_COLOROSEIGHT"
+
+    g_pkg = (ROOT / "packages/coloros17-a16/guards.txt").read_text()
+    g_main = (ROOT / "app-android/packages/coloros17-a16.guards.txt").read_text()
+    g_test = (ROOT / "app-android/core/model/src/test/resources/packages/coloros17-a16.guards.txt").read_text()
+    assert g_pkg == g_main == g_test, "coloros17-a16 guards.txt out of sync"
 
     gp = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
     for token in [
@@ -789,7 +812,7 @@ def test_coloros17_mvp_wiring():
         for line in sha_txt.splitlines()
         if line.strip() and not line.startswith("#")
     )
-    assert len(sha_entries) == 49, f"expected 49 entries, got {len(sha_entries)}"
+    assert len(sha_entries) == 51, f"expected 51 entries, got {len(sha_entries)}"
     for name, want_sha in sha_entries.items():
         local = pkg_dir / name
         if local.is_file():
