@@ -657,13 +657,13 @@ def test_coloros17_mvp_wiring():
     sha_main = (ROOT / "app-android/packages/coloros17-a16.sha256").read_text()
     sha_test = (ROOT / "app-android/core/model/src/test/resources/packages/coloros17-a16.sha256").read_text()
     assert sha_main == sha_test, "coloros17-a16.sha256 out of sync with test resources"
-    for req_payload in ("nfcservices_payload.img", "tzdata_payload.img"):
+    for req_payload in ("nfcservices_payload.img", "tzdata_payload.img", "oplus_odm_ai.tar"):
         assert req_payload in sha_main, f"missing {req_payload} in coloros17-a16.sha256"
 
     root_sh = (ROOT / "app-android/app/src/full/assets/root/oneos_root.sh").read_text()
     m_col = re.search(r'^SET_COLOROSEIGHT="([^"]+)"', root_sh, re.M)
     assert m_col, "SET_COLOROSEIGHT missing in oneos_root.sh"
-    for req_payload in ("nfcservices_payload.img", "tzdata_payload.img"):
+    for req_payload in ("nfcservices_payload.img", "tzdata_payload.img", "oplus_odm_ai.tar"):
         assert req_payload in m_col.group(1).split(), f"missing {req_payload} in SET_COLOROSEIGHT"
 
     g_pkg = (ROOT / "packages/coloros17-a16/guards.txt").read_text()
@@ -675,13 +675,15 @@ def test_coloros17_mvp_wiring():
     for token in [
         "COLOROS_A16_IMAGE=",
         "COLOROS_MVP=",
-        "ODM_AI_MVP_SKIP=",
+        "OPPO AI engine: skipped (ONEOS_GUEST_ODM_AI=0)",
+        "OPPO AI engine: odm/lib64/libaiboost.so staged on tmpfs overlay",
         "my_*/etc/selinux/*seapp_contexts",
         "ColorOS 17 MVP: hid",
         "ColorOS 17 MVP: cross-SDK Samsung IMS (SDK 36 -> SDK 37) disabled",
         "A16_CAM_DEF=1; [ \"$COLOROS_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0",
     ]:
         assert token in gp, f"missing in guest_prepare.sh: {token}"
+    assert "for appname in DeviceHub VDCService OPSynergy KeKeMarket KeKePay FinShellPay Olc CrashBox;" in gp
 
     gprops = (ROOT / "switcher/assets/guest_props.sh").read_text()
     assert "a17_coloros=1" in gprops
@@ -812,7 +814,7 @@ def test_coloros17_mvp_wiring():
         for line in sha_txt.splitlines()
         if line.strip() and not line.startswith("#")
     )
-    assert len(sha_entries) == 51, f"expected 51 entries, got {len(sha_entries)}"
+    assert len(sha_entries) == 52, f"expected 52 entries, got {len(sha_entries)}"
     for name, want_sha in sha_entries.items():
         local = pkg_dir / name
         if local.is_file():

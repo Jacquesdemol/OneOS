@@ -101,7 +101,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // is built from source (0.4.28): the guest keeps One UI's, like tethering.
     "infinityx" to (File(repoRoot, "out/overlays_infinityx_r19") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     "infinityx-a16" to (File(repoRoot, "packages/infinityx-a16") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
-    "coloros17-a16" to (File(repoRoot, "packages/coloros17-a16") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk", "oplus_odm_ai.tar", "samcam.tar", "samcam_a.tar", "libcamera_client_patched.so", "libcamera_client_patched_oneui95.so", "framework_patched_oneui95.jar")),
+    "coloros17-a16" to (File(repoRoot, "packages/coloros17-a16") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk", "samcam.tar", "samcam_a.tar", "libcamera_client_patched.so", "libcamera_client_patched_oneui95.so", "framework_patched_oneui95.jar")),
     // HyperOS image (docs/hyperos.md), made for the Z Fold8 Ultra and Z Fold8, on every phone from 0.4.31: Xiaomi's guarded jars,
     // the signal poll and the image's payloads.
     "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r31") to listOf("tethering_payload.img")),

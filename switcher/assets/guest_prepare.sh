@@ -423,19 +423,8 @@ done
 # read-only; One UI's processes keep their own /odm. Plain files only, or the
 # guest keeps the plain bind. ONEOS_GUEST_ODM_AI=0 leaves it out.
 ODM_AI_TAR="$STAGE/oplus_odm_ai.tar"
-ODM_AI_MVP_SKIP=0
-if [ -z "${ONEOS_GUEST_ODM_AI:-}" ] && [ "${ONEOS_COLOROS_MVP:-0}" = 1 ]; then
-    ODM_AI_MVP_SKIP=1
-elif [ -z "${ONEOS_GUEST_ODM_AI:-}" ] && [ "${ONEOS_COLOROS_MVP:-1}" = 1 ] &&
-     [ "$(getprop ro.build.version.sdk)" = 36 ] &&
-     [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ] &&
-     [ -f "$ROOTFS/system/framework/oplus-services.jar" ] &&
-     ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
-     ! grep -q '^ro\.infinity\.' "$ROOTFS/system/build.prop" 2>/dev/null; then
-    ODM_AI_MVP_SKIP=1
-fi
-if [ "$ODM_AI_MVP_SKIP" = 1 ] && [ -f "$ODM_AI_TAR" ]; then
-    echo "OPPO AI engine: skipped in ColorOS 17 MVP mode (ONEOS_GUEST_ODM_AI=1 restores)"
+if [ "${ONEOS_GUEST_ODM_AI:-1}" = 0 ] && [ -f "$ODM_AI_TAR" ]; then
+    echo "OPPO AI engine: skipped (ONEOS_GUEST_ODM_AI=0)"
 elif [ "${ONEOS_GUEST_ODM_AI:-1}" = 1 ] && [ -f "$ODM_AI_TAR" ] && [ ! -L "$ODM_AI_TAR" ]; then
     ODM_AI="$STAGE/odm_ai"
     st="$(stat -c %s:%Y "$ODM_AI_TAR" 2>/dev/null)"
@@ -461,8 +450,40 @@ elif [ "${ONEOS_GUEST_ODM_AI:-1}" = 1 ] && [ -f "$ODM_AI_TAR" ] && [ ! -L "$ODM_
             $BB mount --make-rslave "$ROOTFS/odm" 2>/dev/null || true
             echo "OPPO AI engine: odm/lib64/libaiboost.so and its delegates over the guest's /odm (read-only overlay)"
         else
-            $BB mount --bind /odm "$ROOTFS/odm" && $BB mount --make-rslave "$ROOTFS/odm" 2>/dev/null
-            echo "!!! OPPO AI engine: overlay on the guest's /odm refused; One UI's /odm as before"
+            # Casefold /data on Galaxy S22 (android12-5.10) can refuse overlayfs lowerdir; stage on tmpfs first.
+            ODM_AI_TMP="$STAGE/odm_ai_tmp"
+            $BB umount -l "$ODM_AI_TMP" 2>/dev/null || true
+            mkdir -p "$ODM_AI_TMP"
+            if $BB mount -t tmpfs -o size=24m,mode=755 tmpfs "$ODM_AI_TMP" &&
+               cp -a "$ODM_AI/lib64" "$ODM_AI_TMP/lib64" &&
+               { $BB chcon -R u:object_r:vendor_file:s0 "$ODM_AI_TMP" 2>/dev/null || true; } &&
+               $BB mount -t overlay overlay -o "ro,lowerdir=$ODM_AI_TMP:/odm" "$ROOTFS/odm"; then
+                $BB mount --make-rslave "$ROOTFS/odm" 2>/dev/null || true
+                $BB mount -o remount,ro "$ODM_AI_TMP" 2>/dev/null || true
+                echo "OPPO AI engine: odm/lib64/libaiboost.so staged on tmpfs overlay over /odm (casefold fallback)"
+            else
+                $BB umount -l "$ODM_AI_TMP" 2>/dev/null || true
+                # Final fallback when /odm itself cannot be an overlayfs lowerdir: tmpfs farm for /odm/lib64.
+                ODM_FARM="$STAGE/odm_farm"
+                $BB umount -l "$ODM_FARM" 2>/dev/null || true
+                mkdir -p "$ODM_FARM"
+                if $BB mount -t tmpfs -o size=24m,mode=755 tmpfs "$ODM_FARM" &&
+                   ( for e in /odm/*; do [ -e "$e" ] || [ -L "$e" ] || continue; n=${e##*/}; [ "$n" = "lib64" ] && continue; if [ -L "$e" ]; then cp -P "$e" "$ODM_FARM/$n"; elif [ -d "$e" ]; then mkdir "$ODM_FARM/$n" && $BB mount --rbind "$e" "$ODM_FARM/$n"; else : > "$ODM_FARM/$n" && $BB mount --bind "$e" "$ODM_FARM/$n"; fi || exit 1; done ) &&
+                   mkdir -p "$ODM_FARM/lib64" &&
+                   { [ ! -d /odm/lib64 ] || cp -a /odm/lib64/. "$ODM_FARM/lib64/" 2>/dev/null || true; } &&
+                   cp -af "$ODM_AI/lib64/." "$ODM_FARM/lib64/" &&
+                   { $BB chcon -R u:object_r:vendor_file:s0 "$ODM_FARM" 2>/dev/null || true; } &&
+                   $BB mount --rbind "$ODM_FARM" "$ROOTFS/odm"; then
+                    $BB mount --make-rslave "$ROOTFS/odm" 2>/dev/null || true
+                    $BB mount -o remount,ro "$ODM_FARM" 2>/dev/null || true
+                    echo "OPPO AI engine: odm/lib64/libaiboost.so merged via /odm farm fallback"
+                else
+                    awk -v r="$ODM_FARM/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m" 2>/dev/null || true; done
+                    $BB umount -l "$ODM_FARM" 2>/dev/null || true
+                    $BB mount --bind /odm "$ROOTFS/odm" && $BB mount --make-rslave "$ROOTFS/odm" 2>/dev/null
+                    echo "!!! OPPO AI engine: overlay and farm on /odm refused; One UI's /odm as before"
+                fi
+            fi
         fi
     else
         echo "!!! OPPO AI engine: oplus_odm_ai.tar is not plain lib64 files; left out"
@@ -9549,11 +9570,12 @@ if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Apertur
         done
     fi
 fi
-# ColorOS 17 MVP isolation (Fase 3 backlog): hide proprietary OPPO AI, cross-device, telemetry, and HeyTap
-# cloud/store apps that depend on OPPO NPU/SVE2 or vendor HALs so boot stays clean and idle temperature low.
+# ColorOS 17 MVP isolation (Fase 3 backlog): hide cross-device, telemetry, and HeyTap cloud/store bloat
+# so boot stays clean and idle temperature low; keep OPPO AI (StdSP, OplusAON, AONService, GlobalSearch)
+# visible unless ONEOS_GUEST_ODM_AI=0.
 if [ "$COLOROS_MVP" = 1 ] && [ "${ONEOS_COLOROS_MVP_KEEP_BLOAT:-0}" != 1 ]; then
     cmvp_hid=0
-    for appname in StdSP OplusAON AONService DeviceHub VDCService OPSynergy KeKeMarket KeKePay FinShellPay GlobalSearch Olc CrashBox; do
+    for appname in DeviceHub VDCService OPSynergy KeKeMarket KeKePay FinShellPay Olc CrashBox; do
         for d in "$ROOTFS"/my_*/app/"$appname" "$ROOTFS"/my_*/priv-app/"$appname" \
                  "$GUEST_SYSTEM_EXT"/app/"$appname" "$GUEST_SYSTEM_EXT"/priv-app/"$appname" \
                  "$GUEST_PRODUCT"/app/"$appname" "$GUEST_PRODUCT"/priv-app/"$appname" \
@@ -9564,7 +9586,20 @@ if [ "$COLOROS_MVP" = 1 ] && [ "${ONEOS_COLOROS_MVP_KEEP_BLOAT:-0}" != 1 ]; then
                 cmvp_hid=$((cmvp_hid + 1))
         done
     done
-    [ "$cmvp_hid" = 0 ] || echo "ColorOS 17 MVP: hid $cmvp_hid proprietary AI/HeyTap/telemetry package dir(s) (ONEOS_COLOROS_MVP_KEEP_BLOAT=1 keeps)"
+    if [ "${ONEOS_GUEST_ODM_AI:-1}" = 0 ]; then
+        for appname in StdSP OplusAON AONService GlobalSearch; do
+            for d in "$ROOTFS"/my_*/app/"$appname" "$ROOTFS"/my_*/priv-app/"$appname" \
+                     "$GUEST_SYSTEM_EXT"/app/"$appname" "$GUEST_SYSTEM_EXT"/priv-app/"$appname" \
+                     "$GUEST_PRODUCT"/app/"$appname" "$GUEST_PRODUCT"/priv-app/"$appname" \
+                     "$ROOTFS"/system/app/"$appname" "$ROOTFS"/system/priv-app/"$appname"; do
+                [ -d "$d" ] && [ ! -L "$d" ] || continue
+                $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" &&
+                    { $BB chcon u:object_r:system_file:s0 "$d" 2>/dev/null || true; } &&
+                    cmvp_hid=$((cmvp_hid + 1))
+            done
+        done
+    fi
+    [ "$cmvp_hid" = 0 ] || echo "ColorOS 17 MVP: hid $cmvp_hid HeyTap/telemetry package dir(s) (ONEOS_COLOROS_MVP_KEEP_BLOAT=1 keeps)"
 fi
 # Google Play services (GMS_WANT, top; docs/pixel-guest.md). GmsCore is
 # presented as a plain product priv-app, as Pixels had it before Android 17,
