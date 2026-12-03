@@ -53,8 +53,28 @@ BUCKET = "Landroid/app/usage/NetworkStats$Bucket;"
 
 def query3(name, ret=STATS):
     def fb(m, src):
-        last = f"{m.group('bp')}{int(m.group('bn')) - 1}"
-        return (f"    invoke-virtual/range {{{m.group('a')} .. {last}}}, {NSM}->{name}(Landroid/net/NetworkTemplate;JJ){ret}\n\n"
+        mgr = m.group("a")
+        bp, bn = m.group("bp"), int(m.group("bn"))
+        flags = f"{bp}{bn}"
+        last = f"{bp}{bn - 1}"
+        # R8-stripped Android 17 builds (One UI 9.5) fold useNetstatsPerQueryFlags() to true and
+        # remove setPollOnOpen(false) altogether. When falling back to Android 16's 3-arg overload
+        # with flags == 0 (no poll), clear poll-on-open directly so One UI 8's NetworkStatsManager
+        # (which defaults to mPollOnOpen=true) does not broadcast NETWORK_STATS_UPDATED in a loop.
+        if mgr.startswith("v") and int(mgr[1:]) < 16 and bp == "v" and bn < 16:
+            poll_off = (f"    if-nez {flags}, :{{TAG}}_p\n\n"
+                        f"    invoke-virtual {{{mgr}, {flags}}}, {NSM}->setPollOnOpen(Z)V\n\n"
+                        f"    :{{TAG}}_p\n")
+        else:
+            if mgr[0] != bp:
+                sys.exit(f"a16_connectivity_compat: {name}: mixed register range {mgr}..{flags} cannot add locals")
+            poll_off = (f"    if-nez {flags}, :{{TAG}}_p\n\n"
+                        f"    move-object/from16 {{NEWREG_HI}}, {mgr}\n\n"
+                        f"    const/16 {{NEWREG_HI2}}, 0x0\n\n"
+                        f"    invoke-virtual/range {{{{NEWREG_HI}} .. {{NEWREG_HI2}}}}, {NSM}->setPollOnOpen(Z)V\n\n"
+                        f"    :{{TAG}}_p\n")
+        return (poll_off +
+                f"    invoke-virtual/range {{{mgr} .. {last}}}, {NSM}->{name}(Landroid/net/NetworkTemplate;JJ){ret}\n\n"
                 f"    move-result-object {m.group('res')}\n")
     return fb
 
@@ -142,6 +162,9 @@ SITES = [
                 r"->setTransportType\(I\)" + re.escape(NTB) + r"\n\n    move-result-object (?P<res>" + R + r")\n", re.M), builder, 1),
     ("services", "com/android/server/stats/pull/StatsPullAtomService$$ExternalSyntheticLambda5.smali", query_rx("querySummary"), query3("querySummary"), 1),
     ("services", "com/android/server/stats/pull/StatsPullAtomService$$ExternalSyntheticLambda5.smali", query_rx("queryTaggedSummary"), query3("queryTaggedSummary"), 1),
+    # ColorOS 17 makes these two calls directly in StatsPullAtomService, not in a lambda (0.5.51).
+    ("services", "com/android/server/stats/pull/StatsPullAtomService.smali", query_rx("querySummary"), query3("querySummary"), (0, 1)),
+    ("services", "com/android/server/stats/pull/StatsPullAtomService.smali", query_rx("queryTaggedSummary"), query3("queryTaggedSummary"), (0, 1)),
     ("services", "com/android/server/net/NetworkPolicyManagerService$Dependencies.smali", query_rx("querySummary"), query3("querySummary"), 1),
     ("services", "com/android/server/net/NetworkPolicyManagerService$Dependencies.smali",
      query_rx("querySummaryForDevice", BUCKET), query3("querySummaryForDevice", BUCKET), 1),
@@ -151,6 +174,17 @@ SITES = [
      re.compile(r"^    invoke-virtual \{" + R + r"\}, Landroid/net/ConnectivityManager;->onEarlyInit\(\)V\n", re.M), nothing, 1),
     ("telephony", "com/android/internal/telephony/data/QosCallbackTracker$1$1.smali", qos_rx("matchesLocalPrefix"), qos("matchesLocalAddress"), 1),
     ("telephony", "com/android/internal/telephony/data/QosCallbackTracker$1$1.smali", qos_rx("matchesRemotePrefix"), qos("matchesRemoteAddress"), 1),
+]
+
+# Android 17 replaced NetworkStatsManager's manager-wide poll switches (setPollOnOpen/setPollForce) with a flags int on
+# every query, behind the flag useNetstatsPerQueryFlags. Keep it false on One UI 8 so ColorOS 17 takes the A16 path
+# instead of broadcasting NETWORK_STATS_UPDATED in a fatal loop on Wi-Fi up (0.5.51).
+NSPQ = re.compile(r"^    invoke-static \{\}, Lcom/android/internal/hidden_from_bootclasspath/android/net/platform/flags/Flags;"
+                  r"->useNetstatsPerQueryFlags\(\)Z\n\n    move-result (?P<res>" + R + r")\n", re.M)
+REPLACE = [
+    ("services", "com/android/server/net/NetworkPolicyManagerService$Dependencies.smali", NSPQ, (0, 1)),
+    ("services", "com/android/server/connectivity/MultipathPolicyTracker$MultipathTracker.smali", NSPQ, (0, 1)),
+    ("services", "com/android/server/stats/pull/StatsPullAtomService.smali", NSPQ, (0, 2)),
 ]
 
 # Which jar a decoded tree is: a class only that jar has.
@@ -175,9 +209,11 @@ def main():
         sys.exit(f"a16_connectivity_compat: {root} is not one of services, framework, telephony-common ({kinds})")
     kind = kinds[0]
     files = {}
+    redirected_stats_pull = False
     for site_kind, rel, rx, fallback, want in SITES:
         if site_kind != kind:
             continue
+        orig_rel = rel
         d = find(root, rel)
         # AOSP / Infinity-X (CP2A.260605.016): R8 inlined StatsPullAtomService's network-stats lambda into
         # StatsPullAtomService.smali itself, and IpConnectivityMetrics / NetdEventListenerService do not call
@@ -185,8 +221,14 @@ def main():
         if rel == "com/android/server/stats/pull/StatsPullAtomService$$ExternalSyntheticLambda5.smali" and (
             d is None or not rx.search(open(os.path.join(root, d, rel)).read())
         ):
-            rel = "com/android/server/stats/pull/StatsPullAtomService.smali"
-            d = find(root, rel)
+            rel_direct = "com/android/server/stats/pull/StatsPullAtomService.smali"
+            d_direct = find(root, rel_direct)
+            if d_direct is not None and rx.search(open(os.path.join(root, d_direct, rel_direct)).read()):
+                rel = rel_direct
+                d = d_direct
+                redirected_stats_pull = True
+        if orig_rel == "com/android/server/stats/pull/StatsPullAtomService.smali" and want == (0, 1) and redirected_stats_pull:
+            continue
         if d is None and rel == "com/android/server/connectivity/NetdEventListenerService$2.smali":
             if not any(
                 "getL4sDeveloperOption(" in open(os.path.join(r, fn)).read()
@@ -194,6 +236,9 @@ def main():
             ):
                 continue
         if d is None:
+            if os.environ.get("ONEOS_A16CC_ABSENT_OK") == "1":
+                print(f"a16_connectivity_compat: {rel} not in this {kind} jar, nothing to guard", file=sys.stderr)
+                continue
             sys.exit(f"a16_connectivity_compat: {rel} not in this {kind} jar")
         path = os.path.join(root, d, rel)
         if path not in files:
@@ -207,10 +252,17 @@ def main():
             "com/android/server/connectivity/IpConnectivityMetrics.smali",
             "com/android/server/connectivity/NetdEventListenerService.smali",
         ) and "L4sDeveloperOption(" not in src:
-            del files[path]
+            if len(files[path][1]) == len(src) and files[path][2] == 0:
+                del files[path]
             continue
-        if len(found) != want:
+        if len(found) == 0 and os.environ.get("ONEOS_A16CC_ABSENT_OK") == "1":
+            print(f"a16_connectivity_compat: {rel}: no such call in this build, nothing to guard", file=sys.stderr)
+            continue
+        expected = want if isinstance(want, tuple) else (want,)
+        if len(found) not in expected:
             sys.exit(f"a16_connectivity_compat: {rel}: {len(found)} sites, expected {want}")
+        if not found:
+            continue
         locals_bumps = {}
         for m in reversed(found):  # from the last site back, so earlier offsets stay right
             n += 1
@@ -218,12 +270,47 @@ def main():
             end = src.find("\n.end method\n", m.end())
             if end < 0:
                 sys.exit(f"a16_connectivity_compat: {rel}: no .end method after a site")
-            fb = fallback(m, src, end, locals_bumps) if fallback is builder else fallback(m, src)
+            fb = fallback(m, src, end, locals_bumps) if fallback is builder else fallback(m, src).replace("{TAG}", tag)
+            if "{NEWREG_HI}" in fb:
+                need = 2 if "{NEWREG_HI2}" in fb else 1
+                start = src.rfind("\n.method ", 0, m.start())
+                lm = re.compile(r"^    \.locals (\d+)$", re.M).search(src, start, m.start())
+                if start < 0 or not lm:
+                    sys.exit(f"a16_connectivity_compat: {rel}: no .locals for a site that needs a free register")
+                k = int(lm.group(1))
+                if k + need > 256:
+                    sys.exit(f"a16_connectivity_compat: {rel}: .locals {k}, no {need} free register(s) below 256 for the fallback")
+                fb = fb.replace("{NEWREG_HI2}", f"v{k + 1}").replace("{NEWREG_HI}", f"v{k}")
+                src = src[:lm.start()] + f"    .locals {k + need}" + src[lm.end():]
+                shift = len(f"    .locals {k + need}") - (lm.end() - lm.start())
+                m = rx.search(src, m.start() + shift)
+                end = src.find("\n.end method\n", m.end())
+                if end < 0:
+                    sys.exit(f"a16_connectivity_compat: {rel}: no .end method after a site")
             src = src[:end + 1] + f"\n    :{tag}_h\n" + fb + f"\n    goto :{tag}_e\n" + src[end + 1:]
             src = (src[:m.start()] + f"    {MARK}\n    :{tag}_s\n" + m.group(0) + f"\n    :{tag}_e\n"
                    f"    .catch {CATCH} {{:{tag}_s .. :{tag}_e}} :{tag}_h\n" + src[m.end():])
         for (ls, le), new_n in sorted(locals_bumps.items(), reverse=True):
             src = src[:ls] + str(new_n) + src[le:]
+        files[path] = [d, src, n]
+    for site_kind, rel, rx, want in REPLACE:
+        if site_kind != kind:
+            continue
+        d = find(root, rel)
+        if d is None:
+            continue
+        path = os.path.join(root, d, rel)
+        if path not in files:
+            src = open(path).read()
+            if MARK in src:
+                sys.exit(f"a16_connectivity_compat: {rel} already patched")
+            files[path] = [d, src, 0]
+        d, src, n = files[path]
+        found = list(rx.finditer(src))
+        if len(found) not in want:
+            sys.exit(f"a16_connectivity_compat: {rel}: {len(found)} useNetstatsPerQueryFlags reads, expected {want}")
+        for m in reversed(found):
+            src = src[:m.start()] + f"    {MARK} (useNetstatsPerQueryFlags: false)\n    const/4 {m.group('res')}, 0x0\n" + src[m.end():]
         files[path] = [d, src, n]
     for path, (d, src, n) in files.items():
         with open(path, "w") as f:

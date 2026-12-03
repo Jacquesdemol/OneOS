@@ -44,13 +44,22 @@ GUARD = """.class public final Lcom/android/server/OneOSBootPhaseGuard;
 
     invoke-virtual {v1, v2}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
-    move-result v1
+    move-result v2
 
-    if-eqz v1, :next
+    if-nez v2, :yes
 
+    const-string v2, "System generic caller must set the Attribution tag"
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v2
+
+    if-eqz v2, :next
+
+    :yes
     const-string v1, "OneOS"
 
-    const-string v2, "onBootPhase: an Android 16 module called an Android 17 service without an attribution tag; ignored (One UI 9.5 on One UI 8)"
+    const-string v2, "onBootPhase: an Android 16 module called an Android 17 service without an attribution tag; ignored (A17 on A16)"
 
     invoke-static {v1, v2, p0}, Landroid/util/Slog;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 

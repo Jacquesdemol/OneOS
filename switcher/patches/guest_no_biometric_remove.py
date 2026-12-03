@@ -35,6 +35,8 @@ def class_of(lines):
 def main(root):
     paths = sorted(os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
                    if NAME.search(f) and (os.sep + os.path.join("com", "android", "server", "biometrics", "sensors") + os.sep) in os.path.join(d, f))
+    sense = os.sep + os.path.join("biometrics", "sensors", "face", "sense") + os.sep
+    paths = [p for p in paths if sense not in p]
     if not paths:
         sys.exit("no Fingerprint/FaceRemovalClient.smali found: unexpected build")
     changed = set()

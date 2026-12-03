@@ -268,6 +268,7 @@ done
 WDOG
     chmod 700 "$STAGE/oneos_wdog_feeder.sh"
     nohup $BB sh "$STAGE/oneos_wdog_feeder.sh" </dev/null >/dev/null 2>&1 &
+    echo $! > "$STAGE/wdog_feeder.pid"
 fi
 
 echo "=== 2. $(date +%T) Creating Loop Device Nodes ==="
@@ -4542,6 +4543,16 @@ fi
 # null", 3 touches acquired, none matched). ONEOS_GUEST_BIOMETRICS=1: on.
 # Only a set whose services.jar refuses removals copies the lists: a guest that lists One UI's fingerprints
 # without it would delete one from the phone when "Delete" is tapped. Every other set keeps its empty lists.
+# 0.5.56: Samsung Smart Switch has no use in a guest and keeps getting re-installed from /data/app.
+if [ "${ONEOS_GUEST_KEEP_SMART_SWITCH:-0}" != 1 ]; then
+    ssw=0
+    for d in "$STAGE"/data/app/*/com.sec.android.easyMover-* "$STAGE"/data/app/com.sec.android.easyMover-*; do
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
+        rm -rf "$d" && ssw=$((ssw + 1))
+        rmdir "${d%/*}" 2>/dev/null
+    done
+    [ $ssw -gt 0 ] && echo "Smart Switch: removed from the guest ($ssw APK folder(s); ONEOS_GUEST_KEEP_SMART_SWITCH=1 keeps it)"
+fi
 if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard' "$STAGE/guards.txt" 2>/dev/null; then
     # ColorOS can only use the biometrics the phone's TEE already holds. Enrolling
     # inside the guest needs a HardwareAuthToken, and the guest has no gatekeeper
@@ -5670,6 +5681,24 @@ else
     echo "WARNING: could not copy $BB into the guest /data; guest_start.sh keeps the host's path"
 fi
 mkdir -p "$STAGE/data/user/0" "$STAGE/data/user_de/0"
+if [ "${ONEOS_GUEST_APPDATA_RELABEL:-1}" = 1 ]; then
+    relab=0
+    for d in "$STAGE"/data/user/0/* "$STAGE"/data/user_de/0/*; do
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
+        set -- $($BB ls -ldnZ "$d" 2>/dev/null)
+        u=$3; l=$5
+        case "$u" in ''|*[!0-9]*) continue ;; esac
+        [ "$u" -ge 10000 ] && [ "$u" -lt 20000 ] || continue
+        case "$l" in u:object_r:*:s0:c[0-9]*,c[0-9]*,c512,c768) ;; *) continue ;; esac
+        a=$((u - 10000)); want="c$((a & 255)),c$((256 + (a >> 8 & 255))),c512,c768"
+        [ "${l##*:s0:}" = "$want" ] && continue
+        new="${l%:s0:*}:s0:$want"
+        if $BB chcon -R -h "$new" "$d" 2>/dev/null || chcon -R "$new" "$d" 2>/dev/null; then
+            relab=$((relab + 1)); echo "App data relabelled: ${d#$STAGE/data/} (owner $u: ${l##*:s0:} -> $want)"
+        fi
+    done
+    [ $relab = 0 ] || echo "App data: $relab folder(s) given their owner's security categories"
+fi
 mkdir -p "$STAGE/data/system/users/0" "$STAGE/data/system_de/0/spblob" "$STAGE/data/system_ce/0"
 # The fingerprint framework sets its active user before vendor code can create
 # this directory. Without it the sensor is registered but never opened.
@@ -7275,6 +7304,14 @@ cat > "$STAGE/data/local/tmp/net_fix.sh" <<'NETFIX'
 # Usable = an IPv4 address AND a carrier. After One UI stops, wlan0 keeps One
 # UI's DHCP address with the link down (run 28: 192.168.x.y on a "linkdown"
 # wlan0 all session); picking it sent all traffic to a dead link.
+NFS="${0%/*}/.net_fix.sum"
+nf_sum() { { ip -br link show; ip -4 -br addr show; ip rule show; ip -4 route show table all; } 2>/dev/null | md5sum; }
+NFNOW=$(nf_sum)
+if [ "${ONEOS_NETFIX_FULL:-0}" != 1 ] && [ -n "$NFNOW" ]; then
+    NFOLD=""; [ -f "$NFS" ] && read -r NFOLD < "$NFS"
+    [ "$NFOLD" = "$NFNOW" ] && exit 0
+fi
+trap 'nf_sum > "$NFS" 2>/dev/null' EXIT
 usable() {
     [ "$(cat "/sys/class/net/$1/carrier" 2>/dev/null)" = 1 ] &&
         ip -4 addr show "$1" 2>/dev/null | grep -q "inet "
@@ -7373,6 +7410,7 @@ done
 exit 0
 NETFIX
 chmod 755 "$STAGE/data/local/tmp/net_fix.sh" 2>/dev/null || true
+rm -f "$STAGE/data/local/tmp/.net_fix.sum"
 
 cat > "$STAGE/data/local/tmp/app_storage_loop.sh" <<'APPLOOP'
 #!/system/bin/sh
@@ -7429,7 +7467,7 @@ while true; do
     # 0.5.18: the sweep (a few processes per package) only when the package list changed, and every 5 minutes;
     # every 10 s it was about 6 % of a core all session (owner, A36: Nothing OS sluggish).
     sweeps=$(( ${sweeps:-0} + 1 )); out=''
-    if [ "$cur" != "$last" ] || [ $sweeps -ge 30 ]; then
+    if [ "$cur" != "$last" ] || [ $sweeps -ge 180 ]; then
         sweeps=0
         out=$(/system/bin/sh /data/local/tmp/ensure_app_storage.sh 2>/dev/null)
     fi
@@ -8124,8 +8162,12 @@ if [ "$A17_ON_A16" = 1 ]; then
     elif "$STAGE/oneos_bpf_ringbuf" sockops-create "$SOP" && [ -e "$SOP" ]; then
         echo "$SOP" > "$STAGE/bpf_sockops.created"
         echo "netd socket-ops program: none pinned on this boot; one that does nothing pinned at $SOP for the session"
+    elif [ -x /system/bin/runcon ] && /system/bin/runcon u:r:bpfloader:s0 "$STAGE/oneos_bpf_ringbuf" sockops-create "$SOP" && [ -e "$SOP" ]; then
+        echo "$SOP" > "$STAGE/bpf_sockops.created"
+        echo "netd socket-ops program: pinned at $SOP as One UI's BPF loader (root alone was refused)"
     else
-        echo "!!! netd socket-ops program: could not pin $SOP; the guest's netd will abort and system_server wait for it"
+        echo "ERROR: this phone's kernel does not let OneOS make the network program A17 netd needs ($SOP: BPF_PROG_LOAD not permitted); not starting the guest"
+        exit 3
     fi
 fi
 # 0.5.44 (S22 on One UI 8, 0.5.43 494048ab): One UI 8's tethering module under Android 17 opens the L4S
@@ -8247,7 +8289,36 @@ done
 # take it from, as linkerconfig would. Bound on the guest's view only:
 # $ROOTFS/linkerconfig is a slave of One UI's /linkerconfig, which the return checks.
 GLD="$ROOTFS/linkerconfig/ld.config.txt"
-if [ -f "$STAGE/oneos-apex-requires.txt" ] && [ -f "$STAGE/payload_loops" ] && [ -f "$GLD" ]; then
+GLD_WARM_KEY=""
+if [ "${ONEOS_WARM_STAGE:-1}" = 1 ]; then
+    GLD_WARM_KEY=$(
+        cat /proc/sys/kernel/random/boot_id 2>/dev/null
+        for wf in "$STAGE/files.sha256" "$STAGE/system.raw.id" "$STAGE/session.env" "$STAGE/payload_loops" "$GLD" "$STAGE/data/adb/oneos/.modules_hash"; do
+            [ -f "$wf" ] && stat -c '%n:%s:%Y' "$wf" 2>/dev/null
+        done
+        [ -f "$STAGE/payload_loops" ] && cat "$STAGE/payload_loops" 2>/dev/null
+    )
+    GLD_WARM_KEY=$(printf '%s' "$GLD_WARM_KEY" | sha256sum 2>/dev/null | cut -d' ' -f1)
+    if [ -n "$GLD_WARM_KEY" ] && [ "$(cat "$STAGE/warm_cache/key" 2>/dev/null)" != "$GLD_WARM_KEY" ]; then
+        rm -f "$STAGE/data/oneos_warm_classpath" "$STAGE/warm_cache/ld.key"
+        mkdir -p "$STAGE/warm_cache"
+        printf '%s\n' "$GLD_WARM_KEY" > "$STAGE/warm_cache/key"
+    fi
+fi
+GLD_CACHED=0
+if [ "${ONEOS_WARM_STAGE:-1}" = 1 ] && [ -n "$GLD_WARM_KEY" ] && [ -f "$GLD" ] &&
+   [ "$(cat "$STAGE/warm_cache/ld.key" 2>/dev/null)" = "$GLD_WARM_KEY" ] &&
+   [ -s "$STAGE/warm_cache/ld.config.guest.txt" ]; then
+    $BB umount -l "$GLD" 2>/dev/null || true
+    cp -f "$STAGE/warm_cache/ld.config.guest.txt" "$STAGE/ld.config.guest.txt" &&
+    chmod 644 "$STAGE/ld.config.guest.txt" &&
+    $BB chcon "$(ls -Z "$GLD" | $BB awk '{print $1}')" "$STAGE/ld.config.guest.txt" 2>/dev/null || true
+    if $BB mount --bind "$STAGE/ld.config.guest.txt" "$GLD"; then
+        GLD_CACHED=1
+        echo "Guest linker config: warm-stage cache hit (reused $STAGE/warm_cache/ld.config.guest.txt)"
+    fi
+fi
+if [ "$GLD_CACHED" = 0 ] && [ -f "$STAGE/oneos-apex-requires.txt" ] && [ -f "$STAGE/payload_loops" ] && [ -f "$GLD" ]; then
     $BB umount -l "$GLD" 2>/dev/null || true
     $BB awk 'NR == FNR { m[$1] = 1; next } ($1 in m) { $1 = ""; sub(/^ /, ""); print }' \
         "$STAGE/payload_loops" "$STAGE/oneos-apex-requires.txt" > "$STAGE/ld.config.guest.req"
@@ -8454,6 +8525,11 @@ END { exit (added == 0) }
             echo "!!! WARNING: could not prepare $STAGE/apex.libraries.config.guest.txt"
         fi
     fi
+fi
+if [ "${ONEOS_WARM_STAGE:-1}" = 1 ] && [ -n "${GLD_WARM_KEY:-}" ] && [ -f "$STAGE/ld.config.guest.txt" ]; then
+    mkdir -p "$STAGE/warm_cache"
+    cp -f "$STAGE/ld.config.guest.txt" "$STAGE/warm_cache/ld.config.guest.txt" 2>/dev/null &&
+        printf '%s\n' "$GLD_WARM_KEY" > "$STAGE/warm_cache/ld.key"
 fi
 
 # Wi-Fi (run 41): Pixel's wifi module uses the mainline supplicant when its RRO
@@ -9446,22 +9522,22 @@ fi
 # CameraAdapterUtils), often dozens of times a session, and its launcher icon is
 # the one users tap ("Camera crashed": 0.4.58 reports 45bc960f, d89cc8a5,
 # 74bcf2b6). Samsung Camera is then the camera.
-if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ] || [ "$SAMCAM" = 1 ] || { [ "$A17_ON_A16" = 1 ] && [ "$A16_CAMERA" = 0 ]; }; }; then
-    if [ "$SAMCAM" = 1 ]; then OCWHY="Samsung Camera is the camera"; elif [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ]; then OCWHY="Aperture is the camera"; else OCWHY="camera is off in this Android 17 on One UI 8 session"; fi
+if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ] || [ "$SAMCAM" = 1 ] || [ "$A17_ON_A16" = 1 ]; }; then
+    if [ "$SAMCAM" = 1 ]; then OCWHY="Samsung Camera is the camera"; elif [ "$A17_ON_A16" = 1 ]; then OCWHY="One UI 8 phone: a camera2 app is the camera"; else OCWHY="Aperture is the camera"; fi
     for d in "$GUEST_SYSTEM_EXT"/priv-app/OplusCamera "$ROOTFS"/system/priv-app/OplusCamera "$GUEST_PRODUCT"/priv-app/OplusCamera \
              "$ROOTFS"/my_*/app/OplusCamera "$ROOTFS"/my_*/priv-app/OplusCamera; do
         [ -d "$d" ] && [ ! -L "$d" ] || continue
         $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" && \
             echo "Hid guest ${d#"$ROOTFS"/} (OPPO's camera needs the Find X9 Ultra's camera config and SDK; $OCWHY; ONEOS_GUEST_OEM_CAMERA=1 keeps it)"
     done
-    # Nothing's camera (0.5.15): it needs Nothing's camera HAL (vendor.noth.hardware.camera INtCamSession) and
-    # its libcameradecision.so, which no Galaxy has; its UFS service and the app crashed in the background
-    # on the A36 ("nothing camera crashes", owner 2026-11-15).
-    for d in "$GUEST_SYSTEM_EXT"/priv-app/NTCamera "$ROOTFS"/system/priv-app/NTCamera "$GUEST_PRODUCT"/priv-app/NTCamera; do
+    # Only hide Nothing/AOSP camera on A17_ON_A16 if A16_CAMERA=0.
+    if [ "$A17_ON_A16" != 1 ] || [ "$A16_CAMERA" = 0 ]; then
+        for d in "$GUEST_SYSTEM_EXT"/priv-app/NTCamera "$ROOTFS"/system/priv-app/NTCamera "$GUEST_PRODUCT"/priv-app/NTCamera; do
         [ -d "$d" ] && [ ! -L "$d" ] || continue
         $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" && \
             echo "Hid guest ${d#"$ROOTFS"/} (Nothing's camera needs Nothing's camera HAL; $OCWHY; ONEOS_GUEST_OEM_CAMERA=1 keeps it)"
-    done
+        done
+    fi
     # Xiaomi's camera in an image that also has Aperture (0.5.35, PixelOS 17 for the POCO F7: system/priv-app/MiuiCamera
     # as com.android.camera): it checks for its own phone and says it is not for this device (owner, A36, 11-21).
     # Only next to Aperture: HyperOS has no Aperture and keeps its own handling.
@@ -10128,6 +10204,13 @@ setprop service.bootanim.exit 0
 command -v oneos_boot_event >/dev/null 2>&1 && oneos_boot_event 'Starting guest services'
 echo "$(date +%T) soft reboot: starting the guest again"
 echo "=== OneOS soft reboot $(date '+%F %T') ($1) ===" >> $S/data/takeover.log
+if [ -s "$S/host_audio_hal_svcs" ] && [ ! -L "$S/host_audio_hal_svcs" ]; then
+    AHAL=$(tr -cd 'a-z0-9._ -' < "$S/host_audio_hal_svcs")
+    for s in $AHAL; do setprop ctl.stop "$s"; done
+    sleep 1
+    for s in $AHAL; do setprop ctl.start "$s"; done
+    echo "$(date +%T) soft reboot: audio HAL services restarted: ${AHAL:-none}"
+fi
 if [ -s "$S/host_boot_hardware" ] && [ ! -L "$S/host_boot_hardware" ]; then
     RP=""
     for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do

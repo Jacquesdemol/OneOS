@@ -511,7 +511,9 @@ if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
     if ! find "$WORK/services" -path '*/android/net/ConnectivityCallListenerService.smali' -print -quit | grep -q .; then
         KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_call_listener_stub.py" "$WORK/services")" || exit 1
     fi
-    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_connectivity_compat.py" "$WORK/services")" || exit 1
+    a16cc_absent_ok=0
+    in_image /system/framework/oplus-services.jar && a16cc_absent_ok=1
+    KEY_DIRS="$KEY_DIRS $(ONEOS_A16CC_ABSENT_OK=$a16cc_absent_ok python3 -I "$ROOT/switcher/patches/a16_connectivity_compat.py" "$WORK/services")" || exit 1
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_boot_phase_attribution.py" "$WORK/services")" || exit 1
 fi
 # A dex the added OneOS classes push past 65536 method references (the Pixel 9

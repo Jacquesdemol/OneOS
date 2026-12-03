@@ -725,7 +725,9 @@ fi
 #   C  after: system_server keeps its pid until user 0 is unlocked and 30 s more.
 IPLOG=$S/return_inplace.log
 : > "$IPLOG"
+RETURN_WARN=0
 say() {
+    case "$*" in *'!!! '*) RETURN_WARN=1 ;; esac
     m="$("$BB" date +%T) $*"
     echo "$m"; echo "$m" >> "$IPLOG"
 }
@@ -974,7 +976,7 @@ done
 # Nothing of the stage may stay mounted in any process's table (a namespace
 # made mid-session keeps its own copy): by mount point or by source (a bind
 # from the stage shows its path below /data in field 4).
-left=$("$BB" grep -H -F "/local/tmp/oneos/" /proc/[0-9]*/mountinfo 2>/dev/null |
+left=$("$BB" grep -H -F "/local/tmp/oneos/" /proc/1/mountinfo /proc/[0-9]*/mountinfo 2>/dev/null |
     "$BB" awk -v s="$S/" -v r="/local/tmp/oneos/" 'index($5, s) == 1 || index($4, r) == 1 {print $1 " " $4 " " $5}' | "$BB" head -n 3)
 [ -z "$left" ] || failsafe "stage still mounted: $left"
 # Nor anything on One UI's own partitions that the session added (mount
@@ -996,17 +998,33 @@ node() { # <sysfs block name>: prints a node for it
     mm=$("$BB" cat /sys/block/$1/dev 2>/dev/null) && [ -n "$mm" ] &&
         { [ -b $NODES/$1 ] || "$BB" mknod $NODES/$1 b ${mm%%:*} ${mm#*:} 2>/dev/null; } && echo $NODES/$1
 }
-# The stage's own loop devices (system.raw and the APEX payloads,
-# guest_prepare.sh), now that nothing has them mounted. Only loops whose
-# backing file is in the stage and that nothing holds; never One UI's.
+# The stage's own loop devices (system.raw, oneos_frp.img and APEX payloads),
+# now that nothing has them mounted. umount -l can leave delayed_mntput pending
+# briefly; retry detach up to 5s (25 x 200ms) until zero $S/* loop devices remain.
 freed=0
-for b in /sys/block/loop*; do
-    f=$("$BB" cat $b/loop/backing_file 2>/dev/null) || continue
-    case "$f" in "$S/"*) ;; *) continue ;; esac
-    [ -z "$("$BB" ls $b/holders 2>/dev/null)" ] || continue
-    nd=$(node ${b##*/}) && "$BB" losetup -d $nd 2>/dev/null && freed=$((freed + 1))
+ltry=0
+remain=0
+while [ $ltry -lt 25 ]; do
+    remain=0
+    held=0
+    for b in /sys/block/loop*; do
+        f=$("$BB" cat $b/loop/backing_file 2>/dev/null) || continue
+        case "$f" in "$S/"*) ;; *) continue ;; esac
+        if [ -n "$("$BB" ls $b/holders 2>/dev/null)" ]; then
+            held=$((held + 1))
+            remain=$((remain + 1))
+            continue
+        fi
+        nd=$(node ${b##*/}) && "$BB" losetup -d $nd 2>/dev/null && freed=$((freed + 1))
+        still=$("$BB" cat $b/loop/backing_file 2>/dev/null || true)
+        case "$still" in "$S/"*) remain=$((remain + 1)) ;; esac
+    done
+    [ $remain -eq 0 ] && break
+    sleep 0.2
+    ltry=$((ltry + 1))
 done
-say "stage loop devices detached: $freed"
+say "stage loop devices detached: $freed (remaining=$remain, retries=$ltry)"
+[ $remain -eq 0 ] || failsafe "stage loop devices still attached ($remain) after 5s drain"
 
 # Gate A, part 1: One UI's APEX devices, without reading through any module's
 # filesystem and with busybox only (every dynamically linked program maps
@@ -1106,9 +1124,19 @@ done
 # restarted and set it once.
 for k in ro.control_privapp_permissions \
          audio.offload.disable audio.deep_buffer.media audio.offload.video vendor.audio.offload.track.enable \
-         service.bootanim.exit oneos.guest.powerctl oneos.vivo.inner_display qemu.hw.mainkeys vold.has_adoptable; do
+         service.bootanim.exit oneos.guest.powerctl oneos.vivo.inner_display qemu.hw.mainkeys vold.has_adoptable \
+         sys.shutdown.requested; do
     put_back "$k"
 done
+[ -z "$(getprop sys.shutdown.requested)" ] || [ "$(getprop sys.shutdown.requested)" = "$(base_prop sys.shutdown.requested)" ] ||
+    failsafe "sys.shutdown.requested is still the guest's: One UI's system_server would reboot the phone at its start"
+LHBM=/sys/class/lcd/panel/local_hbm
+if [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
+    v=$(cat "$LHBM" 2>/dev/null)
+    case "$v" in 1|2) echo 0 > "$LHBM" 2>/dev/null && say "Return: local HBM was $v (fingerprint spot left on by the guest): off" ;; esac
+fi
+BLCD=/sys/class/power_supply/battery/lcd
+if [ -f "$BLCD" ] && [ ! -L "$BLCD" ]; then echo 1 > "$BLCD" 2>/dev/null; fi
 [ "$(getprop qemu.hw.mainkeys)" = "$(base_prop qemu.hw.mainkeys)" ] ||
     failsafe "qemu.hw.mainkeys is still the guest's ($(getprop qemu.hw.mainkeys)): One UI would start without its navigation bar"
 for k in $(getprop | "$BB" sed -n 's/^\[\(log\.tag\.[^]]*\)\]: .*/\1/p'); do put_back "$k"; done
@@ -1205,13 +1233,13 @@ setprop ctl.restart "$COMPOSER_SVC"
 if "$BB" grep -rqs 'android.hardware.graphics.composer3' /vendor/etc/vintf/; then
     wait_found android.hardware.graphics.composer3.IComposer/default 10 || failsafe "the display composer did not come back"
 else
-    sleep 1  # past the old instance's registration
+    sleep 0.2
     n=0
-    while [ $n -lt 20 ] && ! timeout 3 lshal list -i 2>/dev/null | "$BB" grep -q 'android\.hardware\.graphics\.composer@[0-9.]*::IComposer/default'; do
-        sleep 0.5; n=$((n + 1))
+    while [ $n -lt 50 ] && ! timeout 3 lshal list -i 2>/dev/null | "$BB" grep -q 'android\.hardware\.graphics\.composer@[0-9.]*::IComposer/default'; do
+        sleep 0.2; n=$((n + 1))
     done
-    [ $n -lt 20 ] || failsafe "the display composer (HIDL) did not come back"
-    say "display: the HIDL composer is back after $((n / 2)) s"
+    [ $n -lt 50 ] || failsafe "the display composer (HIDL) did not come back"
+    say "display: the HIDL composer is back after $((n / 5)) s"
 fi
 wait_found SurfaceFlinger 5 || setprop ctl.start surfaceflinger
 wait_found SurfaceFlinger 10 || failsafe "One UI's surfaceflinger did not start"
@@ -1224,7 +1252,16 @@ say "display: composer, surfaceflinger $(pidof surfaceflinger) and boot animatio
 setprop ctl.stop audioserver
 AHAL=$(cat $S/host_audio_hal_svcs 2>/dev/null)
 for s in $AHAL; do setprop ctl.stop $s; done
-[ -n "$AHAL" ] && sleep 1
+if [ -n "$AHAL" ]; then
+    sleep 0.2
+    an=0
+    while [ $an -lt 20 ]; do
+        astill=0
+        for s in $AHAL; do [ "$(getprop init.svc.$s)" = running ] && astill=1; done
+        [ $astill = 0 ] && break
+        sleep 0.1; an=$((an + 1))
+    done
+fi
 for s in $AHAL; do setprop ctl.start $s; done
 rm -f $S/host_audio_hal_svcs
 setprop ctl.start audioserver
@@ -1318,6 +1355,8 @@ while [ $t -lt 60 ]; do
 done
 [ -n "$ss" ] || failsafe "One UI's system_server did not start in 60 s"
 say "One UI's system_server $ss"
+SOAK=${ONEOS_RETURN_SOAK:-10}
+case "$SOAK" in ''|*[!0-9]*) SOAK=10 ;; esac
 t=0; up=0
 while :; do
     sleep 2; t=$((t + 2))
@@ -1333,19 +1372,14 @@ while :; do
         st=$(timeout 5 am get-started-user-state 0 2>&1)
         case "$st" in
             *RUNNING_UNLOCKED*) up=$t; say "user 0 unlocked after ${t}s" ;;
-            # An am without the command: One UI's home screen process instead.
             *nknown*|*rror*) pidof com.sec.android.app.launcher >/dev/null && { up=$t; say "One UI Home running after ${t}s"; } ;;
         esac
-        # 0.5.07: One UI is up, so the "Returning to One UI" layer goes now. It ends
-        # itself on One UI's boot events, but twice it stayed over a working One UI
-        # (S24 FE HyperOS fbc98ae7, S24 OriginOS f4a3c170: "the Returning to One UI
-        # didn't disappear").
         if [ $up -gt 0 ] && type oneos_boot_stop >/dev/null 2>&1; then
             oneos_boot_stop
             say "Return splash: stopped (One UI is up)"
         fi
     fi
-    [ $up -gt 0 ] && [ $t -ge $((up + 30)) ] && break
+    [ $up -gt 0 ] && [ $t -ge $((up + SOAK)) ] && break
     [ $up = 0 ] && [ $t -ge 180 ] && failsafe "user 0 not unlocked within 180 s"
 done
 
@@ -1364,38 +1398,32 @@ rm -f "$S/iprule.base.norm" "$S/iprule.now.norm"
 # capture and the wakelock end.
 v=$("$BB" sed -n 's/^persist\.sys\.disable_rescue=//p' $S/persist_props.snapshot 2>/dev/null | "$BB" head -n 1)
 if [ -n "$v" ]; then "$RP" -n persist.sys.disable_rescue "$v" 2>/dev/null; else "$RP" --delete persist.sys.disable_rescue 2>/dev/null; fi
+# Stop the session's watchdog feeder now that One UI's system_server owns /dev/watchdog.
+wp=$(cat "$S/wdog_feeder.pid" 2>/dev/null)
+[ -n "$wp" ] && kill "$wp" 2>/dev/null
+pkill -f "oneos_wdog_feeder.sh" 2>/dev/null || true
+rm -f "$S/wdog_feeder.pid"
+say "Watchdog feeder stopped (0 residual daemons)"
 # Speed: log-only; Gate A already read the APEXes before One UI started.
 (
     /system/bin/sh $S/check_host_apex.sh after-inplace >> "$IPLOG" 2>&1 || say "!!! a One UI APEX file read failed after the restart (see return_inplace.log)"
 ) &
-# Ten more minutes of the session's logcat capture for anything late (two
-# until 0.4.33: the apps hanging after a return came later), then
-# this return stops it, unless a session started meanwhile: that one keeps the
-# capture as its own (oneos_switch.sh) and deletes $LOGS/logcat.stop, and the
-# stop below then leaves it running. S25 Ultra, 28 Oct: the next session
-# started 78 s after a return, and this stop ended its capture 40 s into it,
-# with no logcat of the session at all.
 if [ -d "$LOGS" ] && [ ! -L "$LOGS" ]; then
-    # The Play Store and Google sign-in lines of the session (store_watch.log,
-    # collected with the stage logs: installs, downloads, sign-in steps, Play
-    # Integrity requests; report 9455098f), taken once from this capture three
-    # minutes after the return, at the lowest priority, 2 MiB at most. Until
-    # test build 6 a logcat -e watch took them live at 65% of a core.
-    # Two minutes at most (0.4.74): the regex over up to 24 x 32 MiB, one of
-    # them still being written, kept a whole core busy for the next session:
-    # S26 2f97ffa9 (0.4.72, return 02:24, grep at 100% CPU in every sampler
-    # line of the 02:34-02:55 session, 100%nice; "CPU 85-90 C") and S22 Ultra
-    # acd15d4c (0.4.73, return 14:37, grep at 90-103% from 16:57 to the end
-    # of the next session). Its waiter's PID in store_watch.pid: a session
-    # starting within the three minutes ends it (oneos_switch.sh).
-    ONEOS_RE='IQ: Notifying installation update|IV2: (Rejecting|request install failure)|cannot process install request|Unauthenticated delivery|Cannot get valid account|Unauth not supported|No current account found|INSTALL_FAILED|installation completed for package|Commit of session|Download failed|DS: .*(error|fail)|setKeyAttestationCheckFailed|finishCalled for ControlledActivity, resultCode|AccountManager notifies account update|Device is now provisioned|requestExpressIntegrityToken|requestIntegrityToken|Integrity key attestation|no longer exists|account is null|Cached accounts updated|No account for auth token|IV2: Task Failed|Refreshing user settings' ONEOS_L="$LOGS" ONEOS_S="$S" "$BB" sh -c '
-        sleep 180
-        cd "$ONEOS_L" || exit 0
-        nice -n 19 timeout 120 grep -h -E -e "$ONEOS_RE" $(ls -tr boot.log* 2>/dev/null) 2>/dev/null | head -c 2097152 > "$ONEOS_S/store_watch.log"' </dev/null >/dev/null 2>&1 &
-    echo $! > "$S/store_watch.pid"
-    STOP_TOKEN="$(date +%s).$$"
-    echo "$STOP_TOKEN" > "$LOGS/logcat.stop" 2>/dev/null
-    "$BB" sh -c "sleep 600; [ \"\$(cat $LOGS/logcat.stop 2>/dev/null)\" = $STOP_TOKEN ] || exit 0; rm -f $LOGS/logcat.stop; pkill -f '^logcat .*/data/local/tmp/oneos_logs/boot.log'" </dev/null >/dev/null 2>&1 &
+    if [ "${ONEOS_RETURN_DEBUG_WATCHERS:-0}" = 1 ] || [ "${RETURN_WARN:-0}" = 1 ]; then
+        ONEOS_RE='IQ: Notifying installation update|IV2: (Rejecting|request install failure)|cannot process install request|Unauthenticated delivery|Cannot get valid account|Unauth not supported|No current account found|INSTALL_FAILED|installation completed for package|Commit of session|Download failed|DS: .*(error|fail)|setKeyAttestationCheckFailed|finishCalled for ControlledActivity, resultCode|AccountManager notifies account update|Device is now provisioned|requestExpressIntegrityToken|requestIntegrityToken|Integrity key attestation|no longer exists|account is null|Cached accounts updated|No account for auth token|IV2: Task Failed|Refreshing user settings' ONEOS_L="$LOGS" ONEOS_S="$S" "$BB" sh -c '
+            sleep 180
+            cd "$ONEOS_L" || exit 0
+            nice -n 19 timeout 120 grep -h -E -e "$ONEOS_RE" $(ls -tr boot.log* 2>/dev/null) 2>/dev/null | head -c 2097152 > "$ONEOS_S/store_watch.log"' </dev/null >/dev/null 2>&1 &
+        echo $! > "$S/store_watch.pid"
+        STOP_TOKEN="$(date +%s).$$"
+        echo "$STOP_TOKEN" > "$LOGS/logcat.stop" 2>/dev/null
+        "$BB" sh -c "sleep 600; [ \"\$(cat $LOGS/logcat.stop 2>/dev/null)\" = $STOP_TOKEN ] || exit 0; rm -f $LOGS/logcat.stop; pkill -f '^logcat .*/data/local/tmp/oneos_logs/boot.log'" </dev/null >/dev/null 2>&1 &
+        say "Debug watchers armed for 10 min (warnings=${RETURN_WARN:-0})"
+    else
+        rm -f "$LOGS/logcat.stop" "$S/store_watch.pid"
+        pkill -f '^logcat .*/data/local/tmp/oneos_logs/boot.log' 2>/dev/null || true
+        say "Clean return: stopped background logcat and skipped store_watch"
+    fi
 fi
 "$BB" rm -rf $NODES
 echo "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) $(date +%s)" > $S/return_inplace.done

@@ -270,6 +270,7 @@ add)
                chcon u:object_r:frp_block_device:s0 "$FRPN" 2>/dev/null &&
                [ "$(stat -c '%u %a' "$FRPN" 2>/dev/null)" = "1000 600" ] && frp_valid "$FRPN" "$FRPS" &&
                "$RP" -n "$FRPK" "$FRPN" 2>/dev/null; then
+                echo "$FRPL" > "$STAGE/guest_frp_loop"
                 echo "$FRPK=$FRPV" >> "$OVR"
                 echo "guest_props: $FRPK=$FRPV overridden to $FRPN ($FRPL) for the session (the guest's own FRP block, $FRPS bytes)"
             else
@@ -432,6 +433,27 @@ add)
     if [ -n "$CMV" ] && ! grep -qxF "$CM" "$HOST" && ! grep -q '^persist\.sys\.sf\.color_mode=' "$NEW"; then
         echo "$CM=$CMV" >> "$NEW"
         echo "guest_props: $CM=$CMV for the session (One UI's color mode)"
+    fi
+    PDO=ro.surface_flinger.primary_display_orientation
+    PDOI=${ONEOS_GUEST_DISPLAY_ORIENTATION:-$(cat "$STAGE/host_install_orientation" 2>/dev/null)}
+    case "$PDOI" in
+        1|ORIENTATION_90)  PDOV=ORIENTATION_90 ;;
+        2|ORIENTATION_180) PDOV=ORIENTATION_180 ;;
+        3|ORIENTATION_270) PDOV=ORIENTATION_270 ;;
+        *) PDOV="" ;;
+    esac
+    if [ -n "$PDOV" ]; then
+        if grep -qxF "$PDO" "$HOST"; then
+            hv=$(getprop "$PDO")
+            if [ "$hv" != "$PDOV" ] && "$RP" -n "$PDO" "$PDOV" 2>/dev/null; then
+                echo "$PDO=$hv" >> "$OVR"
+                echo "guest_props: $PDO=$hv overridden to $PDOV for the session (One UI's installOrientation $PDOI)"
+            fi
+        else
+            sed -i '/^ro\.surface_flinger\.primary_display_orientation=/d' "$NEW"
+            echo "$PDO=$PDOV" >> "$NEW"
+            echo "guest_props: $PDO=$PDOV for the session (One UI's installOrientation $PDOI)"
+        fi
     fi
     # OxygenOS 16 on a MediaTek Galaxy (A34): the guest's SurfaceFlinger hung in RenderEngine's
     # GL driver load ("Threaded RenderEngine with SkiaGL Backend", then nothing; system_server's
@@ -671,6 +693,7 @@ add)
             case "$c" in sbc|aac|aptx|aptxhd|ldac) cap="${cap:+$cap-}$c" ;; esac
         done
         cap=${cap:-sbc}
+        case "-$cap-" in *-aac-*) ;; *) cap="$cap-aac" ;; esac
         for kv in ro.bluetooth.a2dp_offload.supported=true persist.bluetooth.a2dp_offload.disabled=false persist.bluetooth.a2dp_offload.cap=$cap; do
             sed -i "/^$(printf '%s' "${kv%%=*}" | sed 's/[.]/\\./g')=/d" "$NEW"
             echo "$kv" >> "$NEW"
@@ -887,7 +910,7 @@ add)
     # the display configs of the other systems). 1000 = the Fold's own.
     bm=$(grep 'DisplayDeviceInfo{' "$STAGE/display_modes_host.log" 2>/dev/null | sed -n 's/.*brightnessMaximum \([0-9.]*\).*/\1/p' | head -n 1)
     # The Galaxy Tab S9 FE's LCD (brightnessMaximum 1.176) is scaled from 1.0 (pull request #371); every other phone from 1.5.
-    case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|*:SM-X51*) bmlo=1.0 ;; *) bmlo=1.5 ;; esac
+    case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) bmlo=1.0 ;; *) bmlo=1.5 ;; esac
     sc=$(awk -v m="$bm" -v lo="$bmlo" 'BEGIN { if (m + 0 >= lo + 0 && m + 0 <= 8) printf "%d", 5298.0394 / m + 0.5; else print 1000 }')
     sed -i '/^ro\.oneos\.panel_scale_milli=/d' "$NEW"
     echo "ro.oneos.panel_scale_milli=$sc" >> "$NEW"
@@ -1142,7 +1165,7 @@ add)
     # / 1080 = 600. Phones run at 1080 or less and folds are left alone. ONEOS_GUEST_QHD_BASE=0 leaves it.
     if { [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ]; } &&
        [ "${ONEOS_GUEST_FORM:-fold}" != fold ] && [ "${ONEOS_GUEST_QHD_BASE:-1}" = 1 ] &&
-       case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|*:SM-X51*) false ;; *) true ;; esac; then
+       case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) false ;; *) true ;; esac; then
         LD=ro.sf.lcd_density
         ld=$(getprop "$LD")
         # The width the guest runs the panel at. One UI's when One UI runs the whole panel. With One UI at FHD+
@@ -1450,6 +1473,15 @@ ro.miui.backdrop_sampling_enabled=true"
         echo "vendor.vivoconfigstore.ready=1" >> "$NEW"
         echo "guest_props: vendor.vivoconfigstore.ready=1 (no 550 ms wait per vivo feature lookup)"
     fi
+    if [ -f "$ROOTFS/system/framework/vivo-services.jar" ] && [ "${ONEOS_GUEST_VIVO_BBK:-1}" = 1 ] &&
+       [ -z "$(getprop ro.product.model.bbk)" ]; then
+        bbk=$(sed -n 's/^ro\.product\.system\.device=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1 | tr -dc 'A-Za-z0-9_')
+        if [ -n "$bbk" ]; then
+            sed -i '/^ro\.product\.model\.bbk=/d' "$NEW"
+            echo "ro.product.model.bbk=$bbk" >> "$NEW"
+            echo "guest_props: ro.product.model.bbk=$bbk (vivo's camera settings for this build)"
+        fi
+    fi
     # The garbage collector the image's ART code was compiled for (0.4.60). An
     # image's boot image (system/framework/boot.art) and its apps' odex files
     # are built for one collector: CC, with read barriers, or CMC (userfaultfd),
@@ -1630,17 +1662,33 @@ ro.miui.backdrop_sampling_enabled=true"
         # 386 for 515) the icon sat a quarter too low after the scaling below.
         UPPI=$(awk 'match($0, /resolution=[0-9]+x[0-9]+/) { split(substr($0, RSTART + 11, RLENGTH - 11), a, "x"); if (a[1] + 0 <= w) next;
             w = a[1] + 0; if (match($0, /dpi=[0-9.]+/)) d = substr($0, RSTART + 4, RLENGTH - 4) + 0 } END { if (w && d >= 100) print d }' "$STAGE/display_modes_host.log" 2>/dev/null)
-        [ -n "$UPPI" ] && UDPI=$UPPI
-        fpl=$(echo "$UPOS $UDPI ${UMODE:-0} ${UPHYS:-0}" | awk '{ n = split($1, p, ","); dpi = $2; k = ($3 > 0 && $4 > 0) ? $3 / $4 : 1;
+        if [ -n "$UPPI" ]; then UDPI=$UPPI
+        elif [ "${UMODE:-0}" -gt 0 ] 2>/dev/null && [ "${UPHYS:-0}" -gt 0 ] 2>/dev/null && [ -n "$UDPI" ]; then
+            UDPI=$(awk -v d="$UDPI" -v m="$UMODE" -v p="$UPHYS" 'BEGIN { printf "%.5f", d * p / m }')
+        fi
+        UGW=$UMODE
+        if [ "${UMODE:-0}" -gt 0 ] 2>/dev/null && [ "${UPHYS:-0}" -gt 0 ] 2>/dev/null && [ "$UMODE" != "$UPHYS" ]; then
+            ugw=$(head -c 8 "$STAGE/data/oneos_guest_width" 2>/dev/null | tr -dc 0-9)
+            [ -L "$STAGE/data/oneos_guest_width" ] && ugw=""
+            if [ -n "$ugw" ] && { [ "$ugw" = "$UMODE" ] || [ "$ugw" = "$UPHYS" ]; }; then UGW=$ugw
+            else case "$(getprop ro.board.platform)" in s5e*|exynos*|erd*) ;; *) UGW=$UPHYS ;; esac
+            fi
+        fi
+        fpl=$(echo "$UPOS $UDPI ${UGW:-0} ${UPHYS:-0}" | awk '{ n = split($1, p, ","); dpi = $2; k = ($3 > 0 && $4 > 0) ? $3 / $4 : 1;
             if (n < 6 || dpi < 100 || p[1] <= 0) exit; printf "%d", (p[1] + p[4] / 2) * dpi / 25.4 * k + 0.5 }')
-        fps=$(echo "${UMODE:-1080}" | awk '{ printf "%d", 196 * ($1 > 0 ? $1 : 1080) / 1080 + 0.5 }')
+        fps=$(echo "${UGW:-1080}" | awk '{ printf "%d", 196 * ($1 > 0 ? $1 : 1080) / 1080 + 0.5 }')
         if [ -n "$fpt" ] && [ -n "$fpl" ]; then
             for kv in "persist.vendor.fingerprint.sensor_type=$fpt" "persist.vendor.fingerprint.optical.iconlocation=$fpl" \
                       "persist.vendor.fingerprint.optical.iconsize=$fps"; do
                 drop_new "${kv%%=*}"
                 echo "$kv" >> "$NEW"
             done
-            echo "guest_props: OPPO fingerprint: $fpt sensor, icon centre ${fpl}px from the bottom, size $fps (from '$UPOS' at $UDPI dpi, panel ${UPHYS:-?} px wide running at ${UMODE:-?})"
+            echo "guest_props: OPPO fingerprint: $fpt sensor, icon centre ${fpl}px from the bottom, size $fps (from '$UPOS' at $UDPI dpi, panel ${UPHYS:-?} px wide, One UI at ${UMODE:-?}, guest at ${UGW:-?})"
+            drop_new ro.oneos.fp_wave
+            if [ "$fpt" = ultrasonic ] && [ "${ONEOS_GUEST_FP_WAVE:-1}" = 1 ]; then
+                echo "ro.oneos.fp_wave=1" >> "$NEW"
+                echo "guest_props: ro.oneos.fp_wave=1 (ColorOS fingerprint wave, ultrasonic sensor)"
+            fi
             # The panel lights the spot itself (local HBM, as One UI's fingerprint service reads it): ColorOS's
             # lock screen then keeps its brightness instead of its dim layer (patch-coloros-keyguard-lhbm.py).
             if [ "$fpt" = optical ] && [ -e /sys/class/lcd/panel/local_hbm ] &&
@@ -1797,6 +1845,20 @@ ro.miui.backdrop_sampling_enabled=true"
             g=$(cat "$ROOTFS"/system/build.prop "$GSE"/etc/build.prop \
                 "$GPR"/etc/build.prop "$ROOTFS"/my_*/build.prop "$ROOTFS"/mi_ext/etc/build.prop 2>/dev/null | sed -n "s/^$key=//p" | tail -n 1)
             h=$(getprop "$key")
+            if [ -z "$g" ] && [ -n "$h" ]; then
+                case $key in
+                    ro.config.ringtone) sub=ringtones ;;
+                    ro.config.notification_sound) sub=notifications ;;
+                    *) sub=alarms ;;
+                esac
+                have=0; first=""
+                for d in "$ROOTFS"/system/media/audio/$sub "$GPR"/media/audio/$sub "$GSE"/media/audio/$sub "$ROOTFS"/my_*/media/audio/$sub; do
+                    [ -d "$d" ] || continue
+                    [ -e "$d/$h" ] && have=1
+                    [ -n "$first" ] || first=$(ls "$d" 2>/dev/null | grep -i -E '\.(ogg|mp3|m4a|wav|flac)$' | sort | head -n 1)
+                done
+                [ $have = 0 ] && [ -n "$first" ] && g=$first
+            fi
             [ -n "$g" ] && [ -n "$h" ] && [ "$g" != "$h" ] || continue
             echo "$key=$h" >> "$OVR" && "$RP" -n "$key" "$g" 2>/dev/null &&
                 echo "guest_props: $key=$g for the session (One UI: $h)"
@@ -2073,14 +2135,14 @@ ro.miui.backdrop_sampling_enabled=true"
         *) [ "$hsep" -lt 180000 ] && oneui_version_props="$oneui_version_props ro.build.version.sep" ;;
     esac
     if { [ "${ONEOS_PROFILE:-}" = f8 ] && [ "${ONEOS_GUEST_FORM:-}" = fold ] ||
-         [ "${ONEOS_PROFILE:-}" = tab-s9-fe ]; } &&
+         case "${ONEOS_PROFILE:-}" in tab-*) true ;; *) false ;; esac; } &&
        grep -qx 'ro.build.PDA=S948BXXU6ZZKN' "$ROOTFS/system/build.prop" 2>/dev/null; then
         # Build.VERSION.SEM_PLATFORM_INT and One UI Home read sep, not sem.
         # Use the guest's platform level with the device's own hardware identity
         # (prevents phone-only HoneyBoard / layout scaling on Fold8 and Tab S9 FE).
         oneui_version_props="$oneui_version_props ro.build.version.sep"
         oneui_image_model=0
-        if [ "${ONEOS_PROFILE:-}" = tab-s9-fe ]; then echo "guest_props: keeping Tab S9 FE model for One UI 9.5"
+        if case "${ONEOS_PROFILE:-}" in tab-*) true ;; *) false ;; esac; then echo "guest_props: keeping the Galaxy Tab's model (${ONEOS_PROFILE}) for One UI 9.5"
         else echo "guest_props: keeping Fold8 model for One UI 9.5"; fi
         # SystemUI reads this debug override when its application starts.
         # Use the session property journal so the host value returns with One UI.
@@ -2217,8 +2279,20 @@ ro.miui.backdrop_sampling_enabled=true"
 remove)
     # Host values add overrode for the session (blur, sound names, audio HAL
     # extension, isolated compilation).
-    # The guest's FRP node (add): its loop is detached with the stage's others by return_to_oneui.sh.
-    rm -f /dev/block/oneos_frp 2>/dev/null
+    # The guest's FRP node (add): detach its recorded loop explicitly as well as any /sys/block/loop backed by oneos_frp.img.
+    if [ -f "$STAGE/guest_frp_loop" ]; then
+        frpl=$(cat "$STAGE/guest_frp_loop" 2>/dev/null)
+        [ -b "$frpl" ] && losetup -d "$frpl" 2>/dev/null
+    fi
+    for fb in /sys/block/loop*/loop/backing_file; do
+        [ -r "$fb" ] || continue
+        case "$(cat "$fb" 2>/dev/null)" in "$STAGE/oneos_frp.img")
+            fdn=${fb%/loop/backing_file}; fdn=${fdn##*/}
+            [ -b "/dev/block/$fdn" ] && losetup -d "/dev/block/$fdn" 2>/dev/null
+            [ -b "/dev/$fdn" ] && losetup -d "/dev/$fdn" 2>/dev/null ;;
+        esac
+    done
+    rm -f /dev/block/oneos_frp "$STAGE/guest_frp_loop" 2>/dev/null
     if [ -f "$OVR" ]; then
         while IFS= read -r line; do
             "$RP" -n "${line%%=*}" "${line#*=}" 2>/dev/null && echo "guest_props: restored host ${line%%=*}=${line#*=}"
@@ -2226,24 +2300,36 @@ remove)
         rm -f "$OVR"
     fi
     rm -f "$STAGE/guest_props.boot"
-    [ -f "$ADDED" ] || exit 0
+    [ -f "$ADDED" ] || [ -f "$STAGE/props.pre_guest" ] || exit 0
     # Blanked, not deleted. resetprop's delete leaves a property's slot in its
     # context's area (/dev/__properties__) until the next reboot, and the next
     # add takes a new one. With the in-place return nothing reboots in between:
-    # the S25 Ultra's system_prop area was full by its second session of a
-    # night (485d5ffa: persist.sys.disable_rescue could not be added, the guest
-    # was not started). An empty value is what Android's readers take for an
-    # unset property (base::GetProperty, property_get and SystemProperties.get
-    # return their default), and the next session's add writes into the same
-    # slot (an empty value counts as unset there). Still deleted: persist.*
-    # props the guest's property service stored in /data/property (deleted
-    # there too, or One UI would load them at its next boot; -P lists the
-    # store, and without it every persist.* one is deleted the old way), and
-    # values of 92 bytes or more (long ro.* values, not blanked in place).
+    # an empty value is what Android's readers take for an unset property and
+    # allows slot reuse on next launch.
     NOWF="$STAGE/guest_props.now"
     getprop > "$NOWF"
     stored_ok=0
     "$RP" -P > "$STAGE/guest_props.stored" 2>/dev/null && stored_ok=1
+    PREF="$STAGE/props.pre_guest"
+    : > "$STAGE/guest_props.all_added"
+    [ -f "$ADDED" ] && cat "$ADDED" > "$STAGE/guest_props.all_added"
+    if [ -f "$PREF" ]; then
+        awk -v pf="$PREF" -v af="$STAGE/guest_props.all_added" '
+            BEGIN {
+                while ((getline k < pf) > 0) if (k != "") pre[k] = 1
+                while ((getline k < af) > 0) if (k != "") seen[k] = 1
+            }
+            {
+                i = index($0, "]: ["); if (substr($0, 1, 1) != "[" || i < 3) next
+                k = substr($0, 2, i - 2)
+                if ((k in pre) || (k in seen)) next
+                v = substr($0, i + 4); sub(/\]$/, "", v)
+                if (v == "" || length(v) >= 92) next
+                if (k ~ /^(init\.svc|ro\.boottime|cache_key\.|dev\.mnt\.|sys\.usb\.|ctl\.|persist\.)/) next
+                if (k ~ /^(ro\.oneos\.|guest\.|oneos\.|ro\.oplus\.|sys\.oplus\.|ro\.miui\.|persist\.sys\.oplus\.|ro\.lineage\.|ro\.evolution\.|org\.evolution\.|ro\.pixelos\.)/) print k
+            }' "$NOWF" >> "$STAGE/guest_props.all_added"
+        rm -f "$PREF"
+    fi
     awk -v ok=$stored_ok -v sf="$STAGE/guest_props.stored" -v nf="$NOWF" '
         function key(l,  i) { i = index(l, "]: ["); return (substr(l, 1, 1) == "[" && i > 2) ? substr(l, 2, i - 2) : "" }
         BEGIN {
@@ -2253,10 +2339,8 @@ remove)
         !($0 in has) { next }
         /^persist\./ && (!ok || ($0 in st)) { print "P " $0; next }
         len[$0] >= 92 { print "D " $0; next }
-        { print "B " $0 }' "$ADDED" > "$STAGE/guest_props.plan"
+        { print "B " $0 }' "$STAGE/guest_props.all_added" > "$STAGE/guest_props.plan"
     removed=0; blanked=0
-    # All blanks in one call, then each checked: whatever still has a value
-    # is blanked on its own, and deleted if that does not take either.
     sed -n 's/^B \(.*\)$/\1=/p' "$STAGE/guest_props.plan" > "$STAGE/guest_props.blank"
     [ -s "$STAGE/guest_props.blank" ] && "$RP" -n -f "$STAGE/guest_props.blank" 2>/dev/null
     while read -r op key; do
@@ -2282,7 +2366,7 @@ remove)
     rm -f "$STAGE/guest_props.deleted"
     { [ -f "$BLANKED" ] && cat "$BLANKED"; cat "$BLANKED.new"; } | sort -u > "$BLANKED.tmp" &&
         mv -f "$BLANKED.tmp" "$BLANKED" && echo "$BOOT_ID" > "$BLANKED.boot"
-    rm -f "$ADDED" "$NOWF" "$BLANKED.new" "$STAGE/guest_props.stored" "$STAGE/guest_props.plan" "$STAGE/guest_props.blank"
+    rm -f "$ADDED" "$NOWF" "$BLANKED.new" "$STAGE/guest_props.stored" "$STAGE/guest_props.plan" "$STAGE/guest_props.blank" "$STAGE/guest_props.all_added"
     echo "guest_props: blanked $blanked guest props (their slots are reused next session), deleted $removed"
     ;;
 snapshot-persist)
@@ -2469,20 +2553,59 @@ restore-persist)
     while IFS= read -r line; do
         op=${line%% *}; val=${line#* }
         case "$op" in
-            B) if "$RP" -n "$val" "" 2>/dev/null; then echo "$val" >> "$BLANKED.persist"; blanked_p=$((blanked_p + 1)); else failed=$((failed + 1)); fi ;;
-            D) if "$RP" -p --delete "$val" 2>/dev/null; then deleted=$((deleted + 1)); else failed=$((failed + 1)); fi ;;
-            R) if "$RP" -p "${val%%=*}" "${val#*=}" 2>/dev/null; then restored=$((restored + 1)); else failed=$((failed + 1)); fi ;;
+            B) if "$RP" -n "$val" "" 2>/dev/null; then echo "$val" >> "$BLANKED.persist"; blanked_p=$((blanked_p + 1)); else echo "$line" >> "$plan.retry"; fi ;;
+            D) if "$RP" -p --delete "$val" 2>/dev/null; then deleted=$((deleted + 1)); else echo "$line" >> "$plan.retry"; fi ;;
+            R) if "$RP" -p "${val%%=*}" "${val#*=}" 2>/dev/null; then restored=$((restored + 1)); else echo "$line" >> "$plan.retry"; fi ;;
         esac
     done < "$plan"
+    for pass in 1 2; do
+        [ -s "$plan.retry" ] || break
+        sleep 0.1
+        mv -f "$plan.retry" "$plan.cur"
+        : > "$plan.retry"
+        while IFS= read -r line; do
+            op=${line%% *}; val=${line#* }
+            case "$op" in
+                B)
+                    if [ -z "$(getprop "$val")" ] || "$RP" -n "$val" "" 2>/dev/null; then
+                        [ -z "$(getprop "$val")" ] && { echo "$val" >> "$BLANKED.persist"; blanked_p=$((blanked_p + 1)); } || echo "$line" >> "$plan.retry"
+                    else
+                        echo "$line" >> "$plan.retry"
+                    fi ;;
+                D)
+                    if [ -z "$(getprop "$val")" ] || "$RP" -p --delete "$val" 2>/dev/null; then
+                        [ -z "$(getprop "$val")" ] && deleted=$((deleted + 1)) || echo "$line" >> "$plan.retry"
+                    else
+                        echo "$line" >> "$plan.retry"
+                    fi ;;
+                R)
+                    rk=${val%%=*}; rv=${val#*=}
+                    if [ "$(getprop "$rk")" = "$rv" ] || "$RP" -p "$rk" "$rv" 2>/dev/null; then
+                        [ "$(getprop "$rk")" = "$rv" ] && restored=$((restored + 1)) || echo "$line" >> "$plan.retry"
+                    else
+                        echo "$line" >> "$plan.retry"
+                    fi ;;
+            esac
+        done < "$plan.cur"
+        rm -f "$plan.cur"
+    done
+    if [ -s "$plan.retry" ]; then
+        while IFS= read -r line; do
+            op=${line%% *}; val=${line#* }
+            case "$op" in
+                B|D) [ -n "$(getprop "$val")" ] && failed=$((failed + 1)) ;;
+                R) [ "$(getprop "${val%%=*}")" = "${val#*=}" ] && restored=$((restored + 1)) || failed=$((failed + 1)) ;;
+            esac
+        done < "$plan.retry"
+    fi
+    rm -f "$plan.retry" "$plan.cur"
     if [ -s "$BLANKED.persist" ]; then
         { [ -f "$BLANKED" ] && cat "$BLANKED"; cat "$BLANKED.persist"; } | sort -u > "$BLANKED.tmp" &&
             mv -f "$BLANKED.tmp" "$BLANKED" && echo "$BOOT_ID" > "$BLANKED.boot"
     fi
     rm -f "$BLANKED.persist" "$NOW" "$plan"
-    # Fail closed: if any resetprop write failed, keep persist_session.active so
+    # Fail closed: if any resetprop write still failed after retries, keep persist_session.active so
     # the app can show the failure and recover can retry, and exit non-zero.
-    # Deleting the marker on a silent failure (the old behaviour) left One UI on
-    # the guest's persist props with nothing able to see it any more.
     if [ "$failed" -gt 0 ]; then
         echo "guest_props: ERROR: $failed persist prop writes failed (deleted $deleted, restored $restored); keeping persist_session.active to retry"
         exit 1

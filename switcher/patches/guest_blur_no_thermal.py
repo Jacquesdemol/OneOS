@@ -51,6 +51,9 @@ def main(root):
             j += 1
         if re.match(rf"^\s*if-nez {m.group(1)}, :cond_\w+$", lines[j]):
             hits.append((k, j))
+    if not hits and not any("mDisabledByThermal" in lines[k] for k in range(heads[0], end)):
+        print("guest_blur_no_thermal: updateBlurEnabled() has no thermal check, left as it is", file=sys.stderr)
+        return
     if len(hits) != 1:
         sys.exit(f"guest_blur_no_thermal: thermal check in updateBlurEnabled() found {len(hits)} times")
     k, j = hits[0]

@@ -62,11 +62,34 @@ selected() {
 plain_tree() {
     [ ! -L "$1" ] && { [ ! -d "$1" ] || [ -z "$(find "$1" -type l -print -quit)" ]; }
 }
+warm_stat_dir() {
+    d=$1
+    {
+        cat /proc/sys/kernel/random/boot_id 2>/dev/null
+        for mf in apk.sha256 native.sha256; do
+            [ -f "$d/$mf" ] && stat -c '%n %s %Y' "$d/$mf" 2>/dev/null
+        done
+        awk '{ print $2 }' "$d/apk.sha256" "$d/native.sha256" 2>/dev/null | while IFS= read -r fn; do
+            [ -n "$fn" ] && [ -f "$d/$fn" ] && stat -c '%n %s %Y' "$d/$fn" 2>/dev/null || echo "MISSING $fn"
+        done
+    }
+}
 verify() { # <dir>: every APK and library as the snapshot recorded it
     dir=$1
     [ -d "$dir" ] && plain_tree "$dir" || return 1
+    if [ "${ONEOS_WARM_STAGE:-1}" = 1 ] && [ -s "$dir/warm.stat" ] && [ ! -L "$dir/warm.stat" ] &&
+       [ -s "$dir/apk.sha256" ] && [ -f "$dir/native.sha256" ]; then
+        warm_now=$(warm_stat_dir "$dir")
+        if [ -n "$warm_now" ] && printf '%s\n' "$warm_now" | cmp -s - "$dir/warm.stat"; then
+            return 0
+        fi
+    fi
     (cd "$dir" && [ -s apk.sha256 ] && sha256sum -c apk.sha256 && [ -f native.sha256 ] &&
-        { [ ! -s native.sha256 ] || sha256sum -c native.sha256; }) >/dev/null 2>&1
+        { [ ! -s native.sha256 ] || sha256sum -c native.sha256; }) >/dev/null 2>&1 || return 1
+    if [ "${ONEOS_WARM_STAGE:-1}" = 1 ]; then
+        warm_stat_dir "$dir" > "$dir/warm.stat" 2>/dev/null || rm -f "$dir/warm.stat"
+    fi
+    return 0
 }
 # Copy <package>'s APKs from One UI into $CACHE/<name>, unless the copy there
 # still matches One UI's files (path, size and time).

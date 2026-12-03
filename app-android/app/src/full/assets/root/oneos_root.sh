@@ -1055,7 +1055,7 @@ bridged() {
 raw_attached() {
     for b in "$SYSFS"/block/loop*/loop/backing_file; do
         [ -r "$b" ] && cat "$b" 2>/dev/null
-    done | grep -q -F "$STAGE/system.raw"
+    done | grep -q -F "$STAGE/"
 }
 # A session of this boot (0.4.71): its snapshot (guest_props.sh, seconds after launch), or a
 # session/current.json launch wrote in this boot less than 3 minutes ago (before the snapshot).
@@ -1633,6 +1633,10 @@ do_launch() {
     idle_or_refuse launch
     if [ -f "$STAGE/persist_session.active" ]; then
         refuse "the last session never returned: restore One UI's settings first (Last session)"
+    fi
+    # 0.5.53: copies that bring-add moved aside during earlier sessions go now, with the guest down.
+    if [ -d "$STAGE/data/oneos_bring/.aside" ] && [ ! -L "$STAGE/data" ] && [ ! -L "$STAGE/data/oneos_bring" ]; then
+        ( bring_drop "$STAGE/data/oneos_bring/.aside" ) >/dev/null 2>&1 || true
     fi
     names="$SCRIPTS $(set_files "$M_SET")"
     check_files "$names"
