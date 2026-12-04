@@ -660,6 +660,19 @@ fi
 for p in $(pgrep -f "^logcat .*/data/local/tmp/oneos/sound_watch.log" 2>/dev/null) $(pgrep -f "timeout 7200 logca[t] .*/data/local/tmp/oneos/sound_watch.log" 2>/dev/null); do
     kill "$p" 2>/dev/null
 done
+swp=$(cat "$S/sound_watch.pid" 2>/dev/null)
+case "$swp" in
+    ""|*[!0-9]*) ;;
+    *) tr '\0' ' ' < "/proc/$swp/cmdline" 2>/dev/null | grep -q "sound_watch" && kill "$swp" 2>/dev/null ;;
+esac
+rm -f "$S/sound_watch.pid"
+chp=$(cat "$S/charge_watch.pid" 2>/dev/null)
+case "$chp" in
+    ""|*[!0-9]*) ;;
+    *) tr '\0' ' ' < "/proc/$chp/cmdline" 2>/dev/null | grep -q "charge_watch" && kill "$chp" 2>/dev/null ;;
+esac
+pkill -9 -f "charge_watch" 2>/dev/null || true
+rm -f "$S/charge_watch.pid"
 if [ "$MODE" != inplace ]; then
     oneos_boot_release_display
     rm -f /data/local/tmp/oneos/data/guest_audio.flag /data/local/tmp/oneos/host_audio_hal_svcs

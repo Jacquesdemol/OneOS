@@ -548,7 +548,8 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     # bound in place of framework_patched.jar, the image's Samsung Camera kept, config.disable_cameraservice
     # not set (guest_props.sh reads $STAGE/a16_camera_on). Option A (AOSP Camera2 / Aperture / GCam) defaults
     # to 1 on Infinity-X once framework_patched_oneui8.jar is present; ONEOS_A16_CAMERA=0 keeps it off.
-    # On ColorOS 17 (A16 host MVP), camera defaults off unless ONEOS_A16_CAMERA=1 is explicitly tested.
+    # On ColorOS 17 (A16 host), Option A Camera2 defaults to 1 once framework_patched_oneui8.jar
+    # is staged and guarded; ONEOS_A16_CAMERA=0 keeps it off (config.disable_cameraservice=true).
     # 0.5.45: One UI 8.5 (S23 FE 8a093c12, A35 5434447d) is Android 16 QPR2: its cameraserver takes One UI 9.0's
     # CameraCompatibilityInfo where One UI 8 has the int, so the One UI 8 jar's calls failed there (a
     # NullPointerException on every getCameraCharacteristics; Samsung's video call engine restarted ~2,000 times).
@@ -556,7 +557,7 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     A16_OUI=$(getprop ro.build.version.oneui); case "$A16_OUI" in ''|*[!0-9]*) A16_OUI=0 ;; esac
     A16_JAR=framework_patched_oneui8.jar; A16_NAME="One UI 8"
     [ "$A16_OUI" -ge 80500 ] && A16_JAR=framework_patched_oneui85.jar && A16_NAME="One UI 8.5"
-    A16_CAM_DEF=1; [ "$COLOROS_A16_IMAGE" = 1 ] && A16_CAM_DEF=0
+    A16_CAM_DEF=1
     if [ -f "$STAGE/$A16_JAR" ] && [ "${ONEOS_A16_CAMERA:-$A16_CAM_DEF}" = 1 ] &&
        awk -v j="$A16_JAR" '$2 == j { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then
         A16_CAMERA=1
@@ -9576,6 +9577,17 @@ fi
 if [ "$COLOROS_MVP" = 1 ] && [ "${ONEOS_COLOROS_MVP_KEEP_BLOAT:-0}" != 1 ]; then
     cmvp_hid=0
     for appname in DeviceHub VDCService OPSynergy KeKeMarket KeKePay FinShellPay Olc CrashBox; do
+        for d in "$ROOTFS"/my_*/app/"$appname" "$ROOTFS"/my_*/priv-app/"$appname" \
+                 "$GUEST_SYSTEM_EXT"/app/"$appname" "$GUEST_SYSTEM_EXT"/priv-app/"$appname" \
+                 "$GUEST_PRODUCT"/app/"$appname" "$GUEST_PRODUCT"/priv-app/"$appname" \
+                 "$ROOTFS"/system/app/"$appname" "$ROOTFS"/system/priv-app/"$appname"; do
+            [ -d "$d" ] && [ ! -L "$d" ] || continue
+            $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" &&
+                { $BB chcon u:object_r:system_file:s0 "$d" 2>/dev/null || true; } &&
+                cmvp_hid=$((cmvp_hid + 1))
+        done
+    done
+    for appname in Midas OplusMidas; do
         for d in "$ROOTFS"/my_*/app/"$appname" "$ROOTFS"/my_*/priv-app/"$appname" \
                  "$GUEST_SYSTEM_EXT"/app/"$appname" "$GUEST_SYSTEM_EXT"/priv-app/"$appname" \
                  "$GUEST_PRODUCT"/app/"$appname" "$GUEST_PRODUCT"/priv-app/"$appname" \

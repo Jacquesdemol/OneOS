@@ -680,18 +680,27 @@ def test_coloros17_mvp_wiring():
         "my_*/etc/selinux/*seapp_contexts",
         "ColorOS 17 MVP: hid",
         "ColorOS 17 MVP: cross-SDK Samsung IMS (SDK 36 -> SDK 37) disabled",
-        "A16_CAM_DEF=1; [ \"$COLOROS_A16_IMAGE\" = 1 ] && A16_CAM_DEF=0",
+        "On ColorOS 17 (A16 host), Option A Camera2 defaults to 1 once framework_patched_oneui8.jar",
+        "A16_CAM_DEF=1",
     ]:
         assert token in gp, f"missing in guest_prepare.sh: {token}"
     assert "for appname in DeviceHub VDCService OPSynergy KeKeMarket KeKePay FinShellPay Olc CrashBox;" in gp
+    assert "for appname in Midas OplusMidas;" in gp
 
     gprops = (ROOT / "switcher/assets/guest_props.sh").read_text()
     assert "a17_coloros=1" in gprops
     assert "[ -f \"$STAGE/coloros_mvp\" ]" in gprops
 
     sw = (ROOT / "switcher/assets/oneos_switch.sh").read_text()
-    for tag in ["horae", "midasd", "OplusKevent", "HansManager", "CrashBox"]:
+    for tag in [
+        "horae", "midasd", "OplusKevent", "HansManager", "CrashBox",
+        "HeatmapThread", "OplusOptimizeRUSHelper", "OplusCameraManagerGlobal", "BlurApp_1.0.52-BaseDrawable",
+    ]:
         assert tag in sw, f"missing log silence tag in oneos_switch.sh: {tag}"
+
+    ret = (ROOT / "switcher/assets/return_to_oneui.sh").read_text()
+    assert "charge_watch.pid" in ret, "return_to_oneui.sh must clean up charge_watch.pid"
+    assert 'pkill -9 -f "charge_watch"' in ret, "return_to_oneui.sh must kill charge_watch"
 
     mo = (ROOT / "scripts/make-overlays.sh").read_text()
     for token in [
@@ -814,7 +823,7 @@ def test_coloros17_mvp_wiring():
         for line in sha_txt.splitlines()
         if line.strip() and not line.startswith("#")
     )
-    assert len(sha_entries) == 52, f"expected 52 entries, got {len(sha_entries)}"
+    assert len(sha_entries) == 53, f"expected 53 entries, got {len(sha_entries)}"
     for name, want_sha in sha_entries.items():
         local = pkg_dir / name
         if local.is_file():
@@ -830,13 +839,15 @@ def test_coloros17_mvp_wiring():
     assert set(guard_entries) == {
         "services_patched.jar", "oplus-services_patched.jar", "vold_patched",
         "service.incremental_patched.so", "framework_patched.jar",
-        "telephony-common_patched.jar", "oplus-framework_patched.jar",
+        "framework_patched_oneui8.jar", "telephony-common_patched.jar",
+        "oplus-framework_patched.jar",
     }
     for name, gsha in guard_entries.items():
         assert sha_entries[name] == gsha, f"guards.txt mismatch for {name}"
 
     root_sh = (ROOT / "app-android/app/src/full/assets/root/oneos_root.sh").read_text()
     assert "SET_COLOROSEIGHT=" in root_sh
+    assert "framework_patched_oneui8.jar" in re.search(r'^SET_COLOROSEIGHT="([^"]+)"', root_sh, re.M).group(1).split()
     assert "coloros17-a16) echo \"$SET_COLOROSEIGHT\" ;;" in root_sh
     assert "coloros17-a16) echo coloros17-findx9u-in-1105 ;;" in root_sh
     assert "A17_ON_A16_COLOROS_PROFILES=\"e55 s-fe-8450 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-plus-8450\"" in root_sh

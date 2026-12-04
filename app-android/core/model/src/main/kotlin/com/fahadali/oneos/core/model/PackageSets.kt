@@ -1109,11 +1109,11 @@ object PackageSets {
 
     /**
      * Tester builds (-Poneos.a17OnA16=true): ColorOS 17 IN 1105 MVP (Android 17, SDK 37) on Snapdragon One UI 8 phones (SDK 36).
-     * Safe MVP set (ONEOS_COLOROS_MVP=1): guarded services, oplus-services, framework (no camera ABI), telephony-common,
+     * Safe MVP set (ONEOS_COLOROS_MVP=1): guarded services, oplus-services, framework (no camera ABI + One UI 8 Camera2), telephony-common,
      * oplus-framework (IMS provision), vold_patched + service.incremental_patched.so (gvld), surfaceflinger_patched,
      * ims-ext-common, oplus-telephony-common, OneOSGuest, KeKeThemeSpace, ColorPanoramicSystemUI, OplusGestureUI,
      * oplus_odm_ai.tar (OPPO AI delegates), A17 connectivity native shim, apex requirements, and 33 ColorOS A17 APEX payloads
-     * including nfcservices & tzdata (camera and tethering omitted).
+     * including nfcservices & tzdata (tethering and 32-bit/One UI 9.5 camera omitted).
      */
     val COLOROS17_A16 = PackageSet(
         id = ID_COLOROS17_A16,
@@ -1121,6 +1121,7 @@ object PackageSets {
         sourceDir = "packages/coloros17-a16",
         files = COMMON + OPLUS_FRAMEWORK_IMS + PackageFile(CELLBROADCAST, FileRole.APEX_PAYLOAD) +
             PackageFile("framework_patched.jar", FileRole.GUARD_JAR) +
+            PackageFile("framework_patched_oneui8.jar", FileRole.GUARD_JAR) +
             PackageFile("telephony-common_patched.jar", FileRole.GUARD_JAR) +
             PackageFile(THEME_STORE_APK, FileRole.GUEST_FIX) +
             PackageFile("ColorPanoramicSystemUI.apk", FileRole.GUEST_FIX) +
@@ -1136,7 +1137,7 @@ object PackageSets {
             "libcamera_client_patched.so", "libcamera_client_patched_oneui95.so",
             "framework_patched_oneui95.jar",
         ),
-        approxBytes = 819_116_542L,
+        approxBytes = 871_617_155L,
         hasReturnApp = true,
     )
 
