@@ -328,17 +328,29 @@ HOST_FP_ACTIVE=0
 for p in /data/system/gatekeeper.*.key /data/system_de/0/spblob/*; do
     [ -e "$p" ] && HOST_LOCK_ACTIVE=1 && break
 done
-for p in /data/system/users/0/settings_fingerprint*.xml /data/vendor_de/0/fpdata/*; do
-    [ -e "$p" ] && { HOST_LOCK_ACTIVE=1; HOST_FP_ACTIVE=1; break; }
+for p in /data/system/users/0/settings_fingerprint*.xml; do
+    if [ -f "$p" ] && grep -q '<fingerprint[ >]' "$p" 2>/dev/null; then
+        HOST_LOCK_ACTIVE=1
+        HOST_FP_ACTIVE=1
+        break
+    fi
 done
+if [ "$HOST_FP_ACTIVE" = 0 ]; then
+    for p in /data/vendor_de/0/fpdata/*; do
+        [ -s "$p" ] && { HOST_LOCK_ACTIVE=1; HOST_FP_ACTIVE=1; break; }
+    done
+fi
 if [ "$HOST_LOCK_ACTIVE" = 1 ] && [ "${ONEOS_ALLOW_UNGUARDED_LOCK:-0}" != 1 ]; then
     for t in gatekeeper weaver biometric; do
         grep '^#' "$STAGE/guards.txt" 2>/dev/null | grep -qw "$t" ||
             refuse "Host lock/biometrics active: guards.txt lacks the $t guard (ONEOS_ALLOW_UNGUARDED_LOCK=1 overrides)"
     done
     if [ "$HOST_FP_ACTIVE" = 1 ] && [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ]; then
-        grep -q '^# biometric-remove guard' "$STAGE/guards.txt" 2>/dev/null ||
-            refuse "Host fingerprints active: guards.txt lacks '# biometric-remove guard' (ONEOS_GUEST_BIOMETRICS=0 or ONEOS_ALLOW_UNGUARDED_LOCK=1)"
+        if ! grep -q '^# biometric-remove guard' "$STAGE/guards.txt" 2>/dev/null; then
+            ONEOS_GUEST_BIOMETRICS=0
+            export ONEOS_GUEST_BIOMETRICS
+            echo "Host lock guard: guards.txt lacks '# biometric-remove guard'; keeping guest biometrics off (ONEOS_GUEST_BIOMETRICS=0)"
+        fi
     fi
     echo "Host lock guard: verified gatekeeper/weaver/biometric isolation; keeping host PIN/pattern and fingerprints untouched"
 fi

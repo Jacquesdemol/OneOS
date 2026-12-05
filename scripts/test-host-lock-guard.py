@@ -8,7 +8,8 @@ REPO = Path(__file__).resolve().parent.parent
 SWITCH_SH = REPO / "switcher" / "assets" / "oneos_switch.sh"
 RETURN_SH = REPO / "switcher" / "assets" / "return_to_oneui.sh"
 PREPARE_SH = REPO / "switcher" / "assets" / "guest_prepare.sh"
-GUARDS_TXT = REPO / "packages" / "oneui95-a16" / "guards.txt"
+GUARDS_TXT = REPO / "app-android" / "packages" / "oneui95-a16.guards.txt"
+COLOROS_GUARDS_TXT = REPO / "app-android" / "packages" / "coloros17-a16.guards.txt"
 
 
 class HostLockGuardTests(unittest.TestCase):
@@ -16,8 +17,11 @@ class HostLockGuardTests(unittest.TestCase):
         text = SWITCH_SH.read_text(encoding="utf-8")
         self.assertIn("HOST_LOCK_ACTIVE=0", text)
         self.assertIn("/data/system_de/0/spblob/*", text)
+        self.assertIn("grep -q '<fingerprint[ >]' \"$p\"", text)
         self.assertIn("for t in gatekeeper weaver biometric; do", text)
         self.assertIn("grep -q '^# biometric-remove guard' \"$STAGE/guards.txt\"", text)
+        self.assertIn("ONEOS_GUEST_BIOMETRICS=0", text)
+        self.assertIn("export ONEOS_GUEST_BIOMETRICS", text)
         self.assertNotIn("locksettings clear", text)
         self.assertNotIn("fp_remove_all", text)
 
@@ -42,7 +46,8 @@ class HostLockGuardTests(unittest.TestCase):
         text = GUARDS_TXT.read_text(encoding="utf-8")
         for token in ("gatekeeper", "weaver", "biometric"):
             self.assertRegex(text, rf"(?m)^#.*\b{token}\b")
-        self.assertIn("# biometric-remove guard", text)
+        coloros_text = COLOROS_GUARDS_TXT.read_text(encoding="utf-8")
+        self.assertIn("# biometric-remove guard", coloros_text)
 
 
 if __name__ == "__main__":
