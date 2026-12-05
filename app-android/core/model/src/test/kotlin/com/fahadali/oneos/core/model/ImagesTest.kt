@@ -55,7 +55,7 @@ class ImagesTest {
         // (Nothing's are product/priv-app GmsCore, Phonesky, GooglePartnerSetup, GoogleRestore, ConfigUpdater
         // and system_ext/priv-app GoogleServicesFramework: six folders guest_prepare.sh's patterns cover).
         assertEquals(
-            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX),
+            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET),
             Images.ALL.filter { it.googleServices },
         )
         // 0.5.06: LineageOS 24 has none of its own: its Google apps are One UI's, laid over the guest at session time
@@ -79,25 +79,25 @@ class ImagesTest {
         assertEquals("One UI 9.5", oneui.name)
         assertEquals("One UI 9.5 (Android 17)", oneui.displayName)
         assertEquals(37, oneui.sdk)
-        assertEquals("OneOS_OneUI9.5_S26Ultra.img.gz", oneui.gzName)
-        assertEquals(7_890_863_374L, oneui.gzBytes)
-        assertEquals("2cf64284a3d72a7a2e4d9ce759010c4adcd5d43817f8c18c36d296f272c93a34", oneui.gzSha256)
-        assertEquals(14_259_888_128L, oneui.rawBytes)
-        assertEquals("82ddc8561a2687f041c2820a0d910f266b3b71753582a65ebff0cec7e8d0bbe4", oneui.rawSha256)
+        assertEquals("OneOS_OneUI9.5b2_S26Ultra.img.gz", oneui.gzName)
+        assertEquals(7_922_328_828L, oneui.gzBytes)
+        assertEquals("5685da06cd728a086d6c9e663d06bc7e567d8a5d6b9410b08f556610773f46bb", oneui.gzSha256)
+        assertEquals(14_280_736_768L, oneui.rawBytes)
+        assertEquals("b3056a4613afe4584bb1f9ee40561a98f70e0898ceeafec2b4d156c0a59f6523", oneui.rawSha256)
         assertEquals(Images.SHARED_FOLDER_URL, oneui.downloadUrl)
-        assertEquals("https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5_S26Ultra.img.gz/download", oneui.mirrorUrl)
+        assertEquals("https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5b2_S26Ultra.img.gz/download", oneui.mirrorUrl)
         assertEquals(null, oneui.testedOn)
         assertTrue(oneui.googleServices)
         assertTrue(oneui.presentsGms)
         assertFalse(oneui.gmsHideable)
         assertEquals(SystemFamily.ONEUI, oneui.family)
         // 0.4.73: OriginOS 7 presents the Play services of its own gmssystem payload, as the Pixel images.
-        assertEquals(listOf(pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_ASTEROIDS, Images.ORIGINOS7, Images.ONEUI95, Images.PIXELOS_ONYX), Images.ALL.filter { it.presentsGms })
+        assertEquals(listOf(pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_ASTEROIDS, Images.ORIGINOS7, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET), Images.ALL.filter { it.presentsGms })
         assertEquals(listOf(n6, xin, Images.NOTHING_METROID, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.LINEAGE24), Images.ALL.filter { it.gmsHideable })
         assertTrue(pixel.copy(presentsGms = false).gmsHideable)
         assertEquals(
             listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_LHASA, Images.HYPEROS_HONGKONG, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16,
-                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX),
+                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET),
             Images.ALL,
         )
         // 0.4.67: OxygenOS 16 is the one SDK 36 image, of its own family; nothing past ARMv8.2 in its core binaries.

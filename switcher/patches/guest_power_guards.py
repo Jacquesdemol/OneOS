@@ -49,7 +49,9 @@ SAMSUNG_ENTRY_POINTS = [
 SAMSUNG_REBOOT_OR_SHUTDOWN = "rebootOrShutdown(Landroid/content/Context;Ljava/lang/String;Z)V"
 # 0.5.56: guarded where a build has them public (LineageOS family: Evolution X 12.4). rebootCustom is the custom-reboot
 # entry (StatusBarManagerService.reboot from Settings, e.g. Evolution X's reboot after an emoji change); shutdownInner
-# and beginShutdownSequence are the sequence itself.
+# and beginShutdownSequence are the sequence itself. Unguarded, Evolution X's rebootCustom ran the whole shutdown
+# sequence on the shared phone (modem, Bluetooth, storage); One UI came back after the return, its apps failed and the
+# phone panicked 4 min later (A36, 2026-11-30 00:11, shutdown-checkpoints: rebootCustom from com.android.settings).
 OPTIONAL_ENTRY_POINTS = [
     "rebootCustom(Landroid/content/Context;Ljava/lang/String;Z)V",
     "shutdownInner(Landroid/content/Context;Z)V",

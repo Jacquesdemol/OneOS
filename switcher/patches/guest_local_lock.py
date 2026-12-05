@@ -720,9 +720,7 @@ def main(root, helper):
     if not os.path.isfile(helper):
         fail(f"no helper smali at {helper}")
     try:
-        use_pre = os.environ.get("ONEOS_LOCAL_LOCK_NO_CREDENTIAL") == "1"
-        req = (LSS_REL, AUTH_REL, TMS_REL, PRE_REL) if use_pre else (LSS_REL, AUTH_REL, TMS_REL)
-        dirs = {rel: one_dir(root, rel) for rel in req}
+        dirs = {rel: one_dir(root, rel) for rel in (LSS_REL, AUTH_REL, TMS_REL, PRE_REL)}
         if dirs[AUTH_REL] != dirs[LSS_REL]:
             raise Skip("LockSettingsStrongAuth is in another dex than LockSettingsService")
         paths = {rel: os.path.join(root, dirs[rel], rel) for rel in dirs}
@@ -754,9 +752,8 @@ def main(root, helper):
         new = {
             LSS_REL: patch_lss(text[LSS_REL].split("\n"), LSS_REL, pkg_text),
             TMS_REL: patch_tms(text[TMS_REL].split("\n"), TMS_REL),
+            PRE_REL: patch_pre(text[PRE_REL].split("\n"), PRE_REL),
         }
-        if use_pre:
-            new[PRE_REL] = patch_pre(text[PRE_REL].split("\n"), PRE_REL)
     except Skip as why:
         print(f"guest_local_lock: {why}; this framework gets no guest screen lock",
               file=sys.stderr)
@@ -767,13 +764,9 @@ def main(root, helper):
             f.write("\n".join(lines))
     shutil.copy(helper, helper_out)
     print("guest_local_lock: LockSettingsService set, verify, credential type and FRP check; "
-          "TrustManagerService keystore report; OneOSGuestLock"
-          + ("; PreAuthInfo device credential" if use_pre else ""),
+          "TrustManagerService keystore report; PreAuthInfo device credential; OneOSGuestLock",
           file=sys.stderr)
-    changed_dirs = {dirs[LSS_REL], dirs[TMS_REL]}
-    if use_pre:
-        changed_dirs.add(dirs[PRE_REL])
-    for d in sorted(changed_dirs):
+    for d in sorted({dirs[LSS_REL], dirs[TMS_REL], dirs[PRE_REL]}):
         print(d)
 
 

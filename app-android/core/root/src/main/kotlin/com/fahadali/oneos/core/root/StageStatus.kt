@@ -392,6 +392,7 @@ data class StageStatus(
             val guestLines = lines("stage.guest")
             val guest = when {
                 statuses["stage.guest"] != ProbeStatus.OK -> GuestData.NONE
+                guestLines.any { it == "packages $EVOX_WORD" } -> GuestData.PIXEL
                 guestLines.any { it == "packages $PIXELOS_WORD" } -> GuestData.PIXELOS
                 guestLines.any { it == "packages $INFINITYX_WORD" } -> GuestData.INFINITYX
                 guestLines.any { it == "packages $OXYGENOS_WORD" } -> GuestData.OXYGENOS
@@ -444,6 +445,9 @@ data class StageStatus(
         /** The package status.list (and root's `begin keep`) takes for the Pixel guest's data: Pixel's launcher. */
         const val PIXEL_WORD = "com.google.android.apps.nexuslauncher"
         const val HYPEROS_WORD = "com.miui."
+
+        /** Evolution X's updater (oneos_root.sh data_family: the Pixel family). */
+        const val EVOX_WORD = "org.evolution.updater"
 
         /** PixelOS's updater (its system_ext/priv-app/Updater). */
         const val PIXELOS_WORD = "net.pixelos.ota"

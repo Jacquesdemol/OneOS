@@ -127,7 +127,7 @@ class PowerRequest(unittest.TestCase):
         # The guest's logs at the request (all buffers), who asked, then its thermal and battery services.
         self.assertEqual(4, len(got['bb']))
         self.assertIn('/system/bin/logcat -d -b all -t 3000', got['bb'][0])
-        self.assertTrue(got['kept'][0].endswith("guest request 'shutdown', screen lit=1"), got['kept'][0])
+        self.assertEqual("guest request 'shutdown', screen lit=1", got['kept'][0].split(' ', 6)[-1])
         self.assertEqual([], got['setprop'])
 
     def test_a_shutdown_with_the_screen_off_keeps_the_phone_on(self):

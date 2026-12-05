@@ -60,9 +60,15 @@
           "tested": true
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
-          "set": "oneui95",
+          "set": "oneui95-f8",
           "tested": false
         }
       ]
@@ -129,6 +135,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -204,6 +216,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -276,6 +294,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -333,6 +357,12 @@
           "image": "originos7-pd2609ma",
           "label": "OriginOS 7, vivo PD2609MA build",
           "set": "originos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -408,6 +438,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -471,6 +507,12 @@
           "image": "originos7-pd2609ma",
           "label": "OriginOS 7, vivo PD2609MA build",
           "set": "originos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -546,6 +588,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -615,6 +663,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -690,6 +744,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -759,6 +819,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -840,6 +906,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -918,6 +990,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -990,6 +1068,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1056,6 +1140,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1107,6 +1197,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -1176,6 +1272,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1242,6 +1344,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1296,9 +1404,33 @@
           "tested": false
         },
         {
+          "image": "oxygenos16-cph2745",
+          "label": "OxygenOS 16, OnePlus CPH2745 build",
+          "set": "oxygen16",
+          "tested": false
+        },
+        {
+          "image": "nothingos5-metroid",
+          "label": "Nothing OS 5.0, Metroid build",
+          "set": "nothing-f8u",
+          "tested": false
+        },
+        {
           "image": "originos7-pd2609ma",
           "label": "OriginOS 7, vivo PD2609MA build",
           "set": "originos",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -1341,6 +1473,12 @@
           "image": "nothingos5-metroid",
           "label": "Nothing OS 5.0, Metroid build",
           "set": "nothing-f8u",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -1410,6 +1548,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1467,6 +1611,12 @@
           "image": "nothingos5-metroid",
           "label": "Nothing OS 5.0, Metroid build",
           "set": "nothing-f8u",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -1530,6 +1680,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1563,6 +1719,36 @@
           "image": "lineage24-infiniti",
           "label": "LineageOS 24, OnePlus 15 build",
           "set": "lineage",
+          "tested": false
+        },
+        {
+          "image": "hyperos-lhasa",
+          "label": "HyperOS, Xiaomi 18 Fold build",
+          "set": "hyper-f8u",
+          "tested": false
+        },
+        {
+          "image": "hyperos-hongkong",
+          "label": "HyperOS 4 Global",
+          "set": "hyper-hk",
+          "tested": false
+        },
+        {
+          "image": "nothingos5-metroid",
+          "label": "Nothing OS 5.0, Metroid build",
+          "set": "nothing-f8u",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -1662,6 +1848,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1701,6 +1893,12 @@
           "image": "lineage24-infiniti",
           "label": "LineageOS 24, OnePlus 15 build",
           "set": "lineage",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -1776,6 +1974,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1848,6 +2052,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -1905,6 +2115,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -1974,6 +2190,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -2037,6 +2259,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -2106,6 +2334,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -2169,6 +2403,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -2238,6 +2478,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -2301,6 +2547,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -2370,6 +2622,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -2436,6 +2694,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -2493,6 +2757,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -2562,6 +2832,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -2613,6 +2889,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -2715,6 +2997,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -2835,6 +3123,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -3030,6 +3324,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -3087,6 +3387,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -3216,6 +3522,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -3291,6 +3603,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -3408,6 +3726,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -3474,6 +3798,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -3537,6 +3867,12 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
           "tested": false
         },
         {
@@ -3630,6 +3966,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95",
@@ -3684,6 +4026,12 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
@@ -3730,6 +4078,12 @@
           "label": "ColorOS 17, OnePlus Pad 4 build",
           "set": "oxygen17pad",
           "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
         }
       ]
     },
@@ -3747,6 +4101,12 @@
           "image": "oxygenos17-opd2514",
           "label": "ColorOS 17, OnePlus Pad 4 build",
           "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
           "tested": false
         }
       ]
@@ -3766,6 +4126,36 @@
           "label": "ColorOS 17, OnePlus Pad 4 build",
           "set": "oxygen17pad",
           "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "tab-s10-fe-plus-wifi",
+      "label": "Galaxy Tab S10 FE+",
+      "model": "SM-X620",
+      "codename": "gts10fepwifi",
+      "chip": "s5e8855",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos17-opd2514",
+          "label": "ColorOS 17, OnePlus Pad 4 build",
+          "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
         }
       ]
     },
@@ -3783,6 +4173,12 @@
           "image": "oxygenos17-opd2514",
           "label": "ColorOS 17, OnePlus Pad 4 build",
           "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
           "tested": false
         }
       ]
@@ -3802,6 +4198,12 @@
           "label": "ColorOS 17, OnePlus Pad 4 build",
           "set": "oxygen17pad",
           "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
         }
       ]
     },
@@ -3810,6 +4212,30 @@
       "label": "Galaxy Tab S9 FE",
       "model": "SM-X510",
       "codename": "gts9fewifi",
+      "chip": "s5e8835",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos17-opd2514",
+          "label": "ColorOS 17, OnePlus Pad 4 build",
+          "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "tab-s9-fe-5g",
+      "label": "Galaxy Tab S9 FE 5G",
+      "model": "SM-X516",
+      "codename": "gts9fe",
       "chip": "s5e8835",
       "form": "bar",
       "enabled": true,
@@ -3844,6 +4270,12 @@
           "label": "ColorOS 17, OnePlus Pad 4 build",
           "set": "oxygen17pad",
           "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
         }
       ]
     },
@@ -3861,6 +4293,192 @@
           "image": "oxygenos17-opd2514",
           "label": "ColorOS 17, OnePlus Pad 4 build",
           "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "tab-s11-ultra",
+      "label": "Galaxy Tab S11 Ultra",
+      "model": "SM-X930",
+      "codename": "gts11uwifi",
+      "chip": "MT6991",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos17-opd2514",
+          "label": "ColorOS 17, OnePlus Pad 4 build",
+          "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "tab-s11-ultra-5g",
+      "label": "Galaxy Tab S11 Ultra 5G",
+      "model": "SM-X936",
+      "codename": "gts11u",
+      "chip": "MT6991",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos17-opd2514",
+          "label": "ColorOS 17, OnePlus Pad 4 build",
+          "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "s-8750-jp",
+      "label": "Galaxy S25 (au)",
+      "model": "SCG31",
+      "codename": "SCG31",
+      "chip": "SM8750",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "coloros17-findx9u-in-1105",
+          "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
+          "set": "x9u-in-1105-sultra",
+          "tested": true
+        },
+        {
+          "image": "pixel9proxl-komodo",
+          "label": "Pixel 9 Pro XL, komodo build",
+          "set": "pixel9-sultra",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx",
+          "tested": true
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage",
+          "tested": false
+        },
+        {
+          "image": "hyperos-lhasa",
+          "label": "HyperOS, Xiaomi 18 Fold build",
+          "set": "hyper-f8u",
+          "tested": false
+        },
+        {
+          "image": "hyperos-hongkong",
+          "label": "HyperOS 4 Global",
+          "set": "hyper-hk",
+          "tested": true
+        },
+        {
+          "image": "nothingos5-metroid",
+          "label": "Nothing OS 5.0, Metroid build",
+          "set": "nothing-f8u",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95",
+          "tested": true
+        }
+      ]
+    },
+    {
+      "id": "s-8450-jp",
+      "label": "Galaxy S22 (au)",
+      "model": "SCG13",
+      "codename": "SCG13",
+      "chip": "SM8450",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos16-cph2745",
+          "label": "OxygenOS 16, OnePlus CPH2745 build",
+          "set": "oxygen16",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "s-8450-dcm",
+      "label": "Galaxy S22 (docomo)",
+      "model": "SC-51C",
+      "codename": "SC-51C",
+      "chip": "SM8450",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos16-cph2745",
+          "label": "OxygenOS 16, OnePlus CPH2745 build",
+          "set": "oxygen16",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "s-ultra-8450-dcm",
+      "label": "Galaxy S22 Ultra (docomo)",
+      "model": "SC-52C",
+      "codename": "SC-52C",
+      "chip": "SM8450",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos16-cph2745",
+          "label": "OxygenOS 16, OnePlus CPH2745 build",
+          "set": "oxygen16",
           "tested": false
         }
       ]

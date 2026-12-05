@@ -850,7 +850,7 @@ def test_coloros17_mvp_wiring():
     assert "framework_patched_oneui8.jar" in re.search(r'^SET_COLOROSEIGHT="([^"]+)"', root_sh, re.M).group(1).split()
     assert "coloros17-a16) echo \"$SET_COLOROSEIGHT\" ;;" in root_sh
     assert "coloros17-a16) echo coloros17-findx9u-in-1105 ;;" in root_sh
-    assert "A17_ON_A16_COLOROS_PROFILES=\"e55 s-fe-8450 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-plus-8450\"" in root_sh
+    assert "A17_ON_A16_COLOROS_PROFILES=\"e55 s-fe-8450 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-plus-8450 s-8450-jp s-8450-dcm s-ultra-8450-dcm\"" in root_sh
     assert "coloros17-a16" in (ROOT / "app-android/app/build.gradle.kts").read_text()
 
 

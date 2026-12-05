@@ -67,7 +67,7 @@ object CompatEvaluator {
         // it cannot run), else its first; Prepare and Switch use the image actually picked or staged.
         val offered = profile?.choices.orEmpty().mapNotNull { c -> Images.byId(c.imageId, images)?.let { c to it } }
         val choice = offered.firstOrNull { it.second.sdk == f.sdk }?.first
-            ?: offered.firstOrNull { Experimental.a17OnA16Pair(f.sdk, it.second, a17OnA16, profile) }?.first // tester build
+            ?: offered.firstOrNull { Experimental.a17OnA16Pair(f.sdk, it.second, a17OnA16, it.first.packageSetId) }?.first // tester build
             ?: profile?.choices?.firstOrNull()
         val image = choice?.let { Images.byId(it.imageId, images) }
         val set = choice?.let { PackageSets.byId(it.packageSetId, sets) }
@@ -209,12 +209,10 @@ object CompatEvaluator {
         val candidates = offered.map { it.second }.ifEmpty { images }
         val matching = candidates.filter { it.sdk == f.sdk }
         if (matching.isEmpty() && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images)) {
-            // Tester build only: One UI 9.5 (Android 17) next to this phone's One UI 8 (Android 16), on trial.
             out += Finding(
-                ID_ANDROID_EXPERIMENTAL, Level.WARN, "Experimental: One UI 9.5 on Android ${AndroidRelease.name(f.sdk)}",
-                "This phone runs Android ${f.androidRelease.ifEmpty { AndroidRelease.name(f.sdk) }} (SDK ${f.sdk}); One UI 9.5 is " +
-                    "Android 17 (SDK 37). This test build lets it start next to One UI 8 anyway: the camera is off in it, " +
-                    "and parts of One UI 9.5 may not work. The phone's other systems need One UI's own Android version.",
+                ID_ANDROID_EXPERIMENTAL, Level.OK, "Systems for Android ${AndroidRelease.name(f.sdk)}",
+                "This phone runs Android ${f.androidRelease.ifEmpty { AndroidRelease.name(f.sdk) }} (SDK ${f.sdk}); its " +
+                    "Android 17 systems carry OneOS files made for One UI 8. The phone's other systems need One UI's own Android version.",
             )
         } else if (matching.isEmpty()) {
             val sdks = candidates.map { it.sdk }.distinct().sorted()

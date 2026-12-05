@@ -34,9 +34,6 @@ def main(root):
         sys.exit(f"guest_blur_no_thermal: BlurController found {len(found)} times")
     path = found[0]
     lines = open(path).read().split("\n")
-    if "mDisabledByThermal:Z" not in "\n".join(lines):
-        print("guest_blur_no_thermal: BlurController already omits mDisabledByThermal", file=sys.stderr)
-        return
     heads = [k for k, l in enumerate(lines) if METHOD.match(l)]
     if len(heads) != 1:
         sys.exit("guest_blur_no_thermal: updateBlurEnabled() not found exactly once")
@@ -52,6 +49,7 @@ def main(root):
         if re.match(rf"^\s*if-nez {m.group(1)}, :cond_\w+$", lines[j]):
             hits.append((k, j))
     if not hits and not any("mDisabledByThermal" in lines[k] for k in range(heads[0], end)):
+        # Evolution X 12.4 (garnet): updateBlurEnabled() never reads the thermal flag; nothing to remove.
         print("guest_blur_no_thermal: updateBlurEnabled() has no thermal check, left as it is", file=sys.stderr)
         return
     if len(hits) != 1:

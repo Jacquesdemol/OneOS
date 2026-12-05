@@ -343,7 +343,7 @@ class PatcherTest(unittest.TestCase):
 
     def test_the_changed_dex_folders_are_reported(self):
         done = self.patched()
-        self.assertEqual(done.stdout.split(), ['smali_classes2', 'smali_classes3'])
+        self.assertEqual(done.stdout.split(), ['smali', 'smali_classes2', 'smali_classes3'])
         self.assertEqual(self.read(HELPER_FILE), SMALI.read_text())
 
     def test_the_guest_lock_is_asked_before_the_gatekeeper_guard(self):
@@ -439,24 +439,14 @@ class PatcherTest(unittest.TestCase):
         # The unlocked report and the rest of the method are as before.
         self.assertEqual(got[6:], body(tms_text(), ' notifyKeystoreOfDeviceLockState(IZ)V'))
 
-    def test_app_prompts_keep_device_credential_unless_opted_out(self):
+    def test_app_prompts_get_no_device_credential(self):
         self.patched()
-        self.assertEqual(self.read(PRE_FILE), pre_text())
-
-        with tempfile.TemporaryDirectory() as tmp:
-            make_tree(tmp)
-            done = subprocess.run(
-                [sys.executable, '-I', str(PATCHER), tmp],
-                env={**os.environ, 'ONEOS_LOCAL_LOCK_NO_CREDENTIAL': '1'},
-                capture_output=True, text=True)
-            self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(done.stdout.split(), ['smali', 'smali_classes2', 'smali_classes3'])
-            got = body((Path(tmp) / PRE_FILE).read_text(), ' create(')
-            at = got.index('move-result v21')
-            self.assertIn('ITrustManager;->isDeviceSecure(II)Z', got[at - 1])
-            self.assertEqual(got[at + 1], 'const/16 v21, 0x0')
-            self.assertEqual((Path(tmp) / PRE_FILE).read_text().count('->'), pre_text().count('->'),
-                             'a constant only: the first dex has no room for new references')
+        got = body(self.read(PRE_FILE), ' create(')
+        at = got.index('move-result v21')
+        self.assertIn('ITrustManager;->isDeviceSecure(II)Z', got[at - 1])
+        self.assertEqual(got[at + 1], 'const/16 v21, 0x0')
+        self.assertEqual(self.read(PRE_FILE).count('->'), pre_text().count('->'),
+                         'a constant only: the first dex has no room for new references')
 
     def test_the_added_methods_call_what_the_class_and_the_helper_have(self):
         self.patched()
@@ -523,6 +513,8 @@ class PatcherTest(unittest.TestCase):
             'no timeout response': dict(lss=lss_text().replace('->fromTimeout(', '->fromError(')),
             'strong-auth report not callable': dict(auth=auth_text('private')),
             'no keystore report': dict(tms=tms_text(reports=False)),
+            'two device-secure calls': dict(pre=pre_text(calls=2)),
+            'no device-secure call': dict(pre=pre_text(calls=0)),
         }
         for name, tree in cases.items():
             with self.subTest(name):
@@ -536,7 +528,7 @@ class PatcherTest(unittest.TestCase):
 
     def test_a_class_missing_from_the_jar_is_no_error(self):
         make_tree(self.root)
-        (self.root / TMS_FILE).unlink()
+        (self.root / PRE_FILE).unlink()
         before = snapshot(self.root)
         self.assert_untouched(patch(self.root), before)
 

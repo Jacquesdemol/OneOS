@@ -20,26 +20,51 @@ object Experimental {
     @Volatile
     var a17OnA16: Boolean = false
 
+    /**
+     * Evolution X on the S22s held on One UI 8 (0.5.57): with [a17OnA16], the S22 series also offers the
+     * AOSP-family systems with their One UI 8 sets ([AOSP_A16_SETS], [Profiles.withAospOnA16]). Set with [a17OnA16],
+     * before [Profiles.BUILT_IN].
+     */
+    @Volatile
+    var aospOnA16: Boolean = false
+
+    /** The AOSP-family images an S22 on One UI 8 may run in an [aospOnA16] build, each only with its One UI 8 set. */
+    val AOSP_A16_SETS: Map<String, String> = mapOf(Images.ID_EVOX_GARNET to PackageSets.ID_EVOX_A16)
+
+    /**
+     * The phone's SDK, set by the app before the profiles are first read (0: not known, as in unit tests). One UI 9.5
+     * beta 2 (0.5.57): [Profiles.withOneUi95OnA16] swaps in the One UI 8 set only on an SDK 36 phone.
+     */
+    @Volatile
+    var hostSdk: Int = 0
+
     /** The phone's SDK the tester build accepts under an SDK 37 image (One UI 8.0 and 8.5). */
     const val A16_HOST_SDK = 36
 
     /** The image's SDK it accepts there. */
     const val A17_IMAGE_SDK = 37
 
-    /** The SDK 37 images the tester build accepts on an SDK 36 phone: One UI 9.5, Project Infinity-X, and ColorOS 17 (MVP on Snapdragon). */
-    val A17_ON_A16_IMAGES: Set<String> = setOf(Images.ID_ONEUI95, Images.ID_INFINITYX, Images.ID_FIND_X9U_IN_1105)
+    /** The SDK 37 images the tester build accepts on an SDK 36 phone: One UI 9.5, Infinity-X, ColorOS 17, Nothing OS 5, and Evolution X. */
+    val A17_ON_A16_IMAGES: Set<String> = setOf(Images.ID_ONEUI95, Images.ID_INFINITYX, Images.ID_FIND_X9U_IN_1105, Images.ID_NOTHING_ASTEROIDS, Images.ID_EVOX_GARNET)
 
-    /** One UI 9.5, Infinity-X, or ColorOS 17 (when the profile uses [PackageSets.ID_COLOROS17_A16]) on a One UI 8 phone. */
-    fun a17OnA16Pair(hostSdk: Int, image: ImageRef?, on: Boolean = a17OnA16, profile: PhoneProfile? = null): Boolean =
+    /** One UI 9.5, Infinity-X, ColorOS 17 ([PackageSets.ID_COLOROS17_A16]), Nothing OS 5 ([PackageSets.ID_NOTHING_A_A16]), or Evolution X ([AOSP_A16_SETS]) on a One UI 8 phone. */
+    fun a17OnA16Pair(hostSdk: Int, image: ImageRef?, on: Boolean = a17OnA16, setId: String? = null): Boolean =
         on &&
             hostSdk == A16_HOST_SDK &&
             image != null &&
-            image.id in A17_ON_A16_IMAGES &&
             image.sdk == A17_IMAGE_SDK &&
-            (image.id != Images.ID_FIND_X9U_IN_1105 ||
-                profile?.choice(Images.ID_FIND_X9U_IN_1105)?.packageSetId == PackageSets.ID_COLOROS17_A16)
+            (
+                image.id == Images.ID_ONEUI95 ||
+                    (image.id == Images.ID_INFINITYX && (setId == null || setId == PackageSets.ID_INFINITYX_A16)) ||
+                    (image.id == Images.ID_FIND_X9U_IN_1105 && setId == PackageSets.ID_COLOROS17_A16) ||
+                    (image.id == Images.ID_NOTHING_ASTEROIDS && setId == PackageSets.ID_NOTHING_A_A16) ||
+                    (setId != null && AOSP_A16_SETS[image.id] == setId)
+                )
+
+    fun a17OnA16Pair(hostSdk: Int, image: ImageRef?, on: Boolean = a17OnA16, profile: PhoneProfile): Boolean =
+        a17OnA16Pair(hostSdk, image, on, profile.choice(image?.id ?: "")?.packageSetId)
 
     /** [profile] offers an A17-on-A16 system to this SDK [hostSdk] phone in a build with [on] (no system chosen yet). */
     fun a17OnA16Offered(hostSdk: Int, profile: PhoneProfile?, on: Boolean = a17OnA16, images: List<ImageRef> = Images.ALL): Boolean =
-        profile != null && profile.choices.any { a17OnA16Pair(hostSdk, Images.byId(it.imageId, images), on, profile) }
+        profile != null && profile.choices.any { a17OnA16Pair(hostSdk, Images.byId(it.imageId, images), on, it.packageSetId) }
 }
