@@ -50,6 +50,11 @@ class PackagesTest {
             val guards = localGuards ?: File(dir, "${s.id}.guards.txt")
             assertEquals(s.id, ShaList.parse(list).entries["guards.txt"], Hashes.sha256(guards.readBytes()))
             assertEquals(s.id, emptyList<String>(), s.checkGuards(guards.readText(), list))
+            // The phone's checks read guards.txt with awk ($2 == name); 0.5.62-p18oneui8test2 refused every start
+            // because a comment's second word was "services_patched.jar". The scripts skip comments now, and no
+            // comment may read like a file line anyway.
+            val bare = guards.readLines().filter { it.startsWith("#") }.mapNotNull { it.split(Regex("\\s+")).getOrNull(1) }
+            assertEquals(s.id, emptyList<String>(), bare.filter { it in s.names })
         }
         // Never mixed: the N6 guards do not vouch for the X9U jars.
         val x9u = PackageSets.X9U_IN_1105_SULTRA
