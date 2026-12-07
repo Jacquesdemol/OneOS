@@ -31,3 +31,13 @@ __pycache__/
 # Generated guest manager APK; build with scripts/build-guest-manager.sh.
 switcher/assets/guest_manager.apk
 /out
+
+# Local-only study notes, reports, and fork changelogs (kept locally, not tracked on GitHub).
+/CHANGELOG_ANTIGRAVITY.md
+/ESTUDO_*.md
+/FEASIBILITY_*.md
+/ONEUI95_OPTIMIZATION_CHANGES.md
+/STUDY_*.md
+/SYNC_REPORT.md
+/TODO_COLOROS17.md
+/UPSTREAM_SYNC_REPORT.md
