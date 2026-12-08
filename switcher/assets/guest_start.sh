@@ -1835,6 +1835,23 @@ if [ -f /data/guest_audio.flag ]; then
             KALAMA_HW=1
             echo "$(date +%T) Snapdragon 8 Gen 2 (kalama): voice wake-up off before first model load" | tee -a /data/oneos_hotword_off.log
         fi
+        # 0.5.63 (A34 MediaTek Pixel 18 a4c78f34, 0.5.62: "system UI keeps crashing", sound delayed): the off file
+        # from the model-load death of the first session kept the check below from running in the next one. The Android 18
+        # role controller gave the Google app the assistant role back at boot (GsaVoiceInteractionService bound
+        # 09:34:40), it loaded its Hey Google model again (LOAD_PHRASE_MODEL -> ServiceSpecificException, mtk_load_sound_model
+        # VOW_SET_SPEAKER_MODEL ERR) and the HAL died with audioserver 12 times in 10 minutes. During the back-off
+        # pauses (up to 60 s without media.audio_flinger) the audio calls of system_server waited ("Waited one second for
+        # media.audio_flinger") and the SystemUI NotificationShade stopped answering (ANR 09:40:59, SystemUI restarted).
+        # The first session had the same 17 deaths after its hotword_off: the role came back and nothing re-checked.
+        # So once a model load has killed the HAL on this phone (the off file says so), voice wake-up goes off at every
+        # start and the 30 s re-check runs as on kalama. Only that line arms it: Qualcomm phones that never had the
+        # MediaTek / Exynos VTS death (A36) are unchanged.
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${KALAMA_HW:-0}" != 1 ] &&
+           grep -q "audio HAL died loading a voice wake-up model" /data/oneos_hotword_off.log 2>/dev/null; then
+            hotword_off_sys
+            KALAMA_HW=1
+            echo "$(date +%T) a voice wake-up model load killed the audio HAL in an earlier session: voice wake-up off at the start, re-checked every 30 s" | tee -a /data/oneos_hotword_off.log
+        fi
         while [ -f /data/guest_audio.flag ]; do
             sleep 3
             qc=$((qc + 1))
@@ -1885,7 +1902,20 @@ if [ -f /data/guest_audio.flag ]; then
                 continue
             fi
             miss=$((miss + 1)); [ $miss -lt 2 ] && continue
+            # 0.5.63 (A36 ColorOS pr456test5): the QTI audio HAL service has "onrestart restart audioserver". A HAL
+            # that ended by itself (a crash, a restart) made init start the One UI audioserver in the session; it took
+            # media.audio_policy, ours was killed and restarted with the HAL, and the next round did the same: 16
+            # rounds in 4 minutes, and on the return the One UI audioserver never registered (failsafe reboot). So
+            # the running HAL services are stopped first (init runs no onrestart for a stopped service), then ours
+            # is killed and the One UI one stopped; the HAL comes back below, before the new guest audioserver.
+            hs=$(getprop | sed -n "s/^\[init\.svc\.\(vendor\.audio-hal[^]]*\)\]: \[running\]\$/\1/p" | tr "\n" " ")
+            for s in $hs; do setprop ctl.stop $s; done
             kill -9 $as 2>/dev/null
+            ho=$(getprop init.svc.audioserver)
+            case "$ho" in running|restarting)
+                setprop ctl.stop audioserver
+                echo "$(date +%T) One UI s audioserver was $ho in the session (init started it for the audio HAL): stopped" ;;
+            esac
             now=$(date +%s); [ $((now - last)) -gt 120 ] && r=0; last=$now
             if [ ! -f /data/oneos_hotword_off.log ]; then
                 hw=""
@@ -1898,6 +1928,13 @@ if [ -f /data/guest_audio.flag ]; then
                 fi
             fi
             hotword_off all || true
+            [ -z "$hw" ] || KALAMA_HW=1
+            # 0.4.60: no hand-over after registration. Every guest framework is not
+            # Samsung, and Samsung audioserver killed it (Invalid usage 1005; 0.4.59
+            # Pixel reports 2c9c6419, 630e5625, 7fe453b5: a sound model Samsung sound
+            # trigger HAL refused made the guest reboot that HAL five times, the
+            # hand-over followed and system_server died, back to One UI after 60 s).
+            # From the fifth death within 2 minutes, a pause before each restart.
             if [ $r -ge 4 ]; then
                 d=$(( (r - 3) * 10 )); [ $d -gt 60 ] && d=60
                 echo "$(date +%T) guest audioserver $why $((r + 1)) times within 2 minutes; restart in ${d}s (no hand-over)"
@@ -3918,7 +3955,6 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
                    echo "--- --compile ended with exit $rc; the jars are the ones the artifacts were made from: kept" >> /data/odrefresh.log
                fi ;;
         esac
-    fi
     fi
     case "$rc" in
         0|80) [ -n "$JARS" ] && [ -f "$ADC/dalvik-cache/arm64/boot.art" ] && echo "$JARS" > "$ADC/oneos_jars" ;;

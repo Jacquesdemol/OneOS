@@ -21,6 +21,13 @@ object Experimental {
     var a17OnA16: Boolean = false
 
     /**
+     * ColorOS 17 on the One UI 8 phones ([COLOROS_A16_PROFILES], [Profiles.withColorOsOnA16]): set with [a17OnA16]
+     * from BuildConfig.COLOROS_ON_A16 before [Profiles.BUILT_IN].
+     */
+    @Volatile
+    var colorOsOnA16: Boolean = false
+
+    /**
      * Evolution X on the S22s held on One UI 8 (0.5.57): with [a17OnA16], the S22 series also offers the
      * AOSP-family systems with their One UI 8 sets ([AOSP_A16_SETS], [Profiles.withAospOnA16]). Set with [a17OnA16],
      * before [Profiles.BUILT_IN].
