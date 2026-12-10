@@ -272,7 +272,7 @@ class ImagesTest {
         assertEquals(
             "This is the Pixel 11 Fold image; Galaxy Z Fold7 takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) " +
                 "or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5_S26Ultra.img.gz).",
+                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz).",
             pixelOnFold7.finding.detail,
         )
         // The owner does not want the X9U (CN) image on his Fold; by size alone already.
@@ -285,7 +285,7 @@ class ImagesTest {
                 "This is the Find X9 Ultra IN (Nov) image; Z Fold (F8U) takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) " +
                     "or the Pixel 11 Fold image (OneOS_Pixel11Fold_Full_ZFold8.img.gz) or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) " +
                     "or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                    "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5_S26Ultra.img.gz).",
+                    "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz).",
                 x9uOnFold.finding.detail,
             )
         }
@@ -363,7 +363,7 @@ class ImagesTest {
             "Z Fold (F8U) takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) or the Pixel 11 Fold image " +
                 "(OneOS_Pixel11Fold_Full_ZFold8.img.gz) or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image " +
                 "(OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) " +
-                "or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5_S26Ultra.img.gz)",
+                "or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz)",
             ImageIdentifier.accepts(Profiles.F8U),
         )
         assertEquals(

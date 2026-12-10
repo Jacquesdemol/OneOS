@@ -1888,6 +1888,12 @@
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
           "tested": true
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3148,6 +3154,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3183,6 +3195,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
           "tested": false
         }
       ]
@@ -3304,6 +3322,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3340,6 +3364,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3375,6 +3405,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
           "tested": false
         }
       ]
@@ -3490,6 +3526,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3516,9 +3558,15 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
+          "set": "coloros17-a16",
           "tested": false
         },
         {
@@ -3562,6 +3610,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3588,9 +3642,15 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
+          "set": "coloros17-a16",
           "tested": false
         },
         {
@@ -3640,6 +3700,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3682,6 +3748,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -3708,10 +3780,16 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
-          "tested": true
+          "set": "coloros17-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -3900,10 +3978,16 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
-          "tested": true
+          "set": "coloros17-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -3940,6 +4024,18 @@
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
           "tested": true
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "coloros17-findx9u-in-1105",
+          "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
+          "set": "coloros17-a16",
+          "tested": false
         }
       ]
     },
@@ -3966,10 +4062,16 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
-          "tested": true
+          "set": "coloros17-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -4198,6 +4300,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -4222,6 +4330,12 @@
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
           "tested": true
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -4492,6 +4606,12 @@
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
           "tested": true
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
         }
       ]
     },
@@ -4674,10 +4794,16 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
-          "tested": true
+          "set": "coloros17-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -5160,10 +5286,16 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
-          "tested": true
+          "set": "coloros17-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -5202,10 +5334,16 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
-          "tested": true
+          "set": "coloros17-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -5244,10 +5382,16 @@
           "tested": true
         },
         {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
-          "set": "x9u-in-1105-a16",
-          "tested": true
+          "set": "coloros17-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",

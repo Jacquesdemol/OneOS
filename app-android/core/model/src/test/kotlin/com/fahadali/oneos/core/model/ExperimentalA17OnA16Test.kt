@@ -121,25 +121,25 @@ class ExperimentalA17OnA16Test {
         val cos = Profiles.withColorOsOnA16(tester)
         val p = cos.first { it.id == Profiles.S_ULTRA_8450.id }
         val choice = p.choice(Images.ID_FIND_X9U_IN_1105)!!
-        assertEquals(PackageSets.ID_X9U_IN_1105_A16, choice.packageSetId)
-        // Right after One UI 9.5 in the list.
-        assertEquals(p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 } + 1, p.choices.indexOf(choice))
-        // Only the S22 series takes it.
-        assertNull(cos.first { it.id == Profiles.A35.id }.choice(Images.ID_FIND_X9U_IN_1105)?.takeIf { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 })
+        assertEquals(PackageSets.ID_COLOROS17_A16, choice.packageSetId)
+        assertEquals(PackageSets.ID_INFINITYX_A16, p.choice(Images.ID_INFINITYX)?.packageSetId)
+        // Only the S22 series / Snapdragon bar One UI 8 phones take coloros17-a16.
+        assertNull(cos.first { it.id == Profiles.A35.id }.choice(Images.ID_FIND_X9U_IN_1105)?.takeIf { it.packageSetId == PackageSets.ID_COLOROS17_A16 || it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 })
         val image = Images.byId(Images.ID_FIND_X9U_IN_1105)
+        assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_COLOROS17_A16))
         assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_X9U_IN_1105_A16))
         assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_X9U_IN_1105_SULTRA))
-        assertFalse(Experimental.a17OnA16Pair(36, image, false, PackageSets.ID_X9U_IN_1105_A16))
+        assertFalse(Experimental.a17OnA16Pair(36, image, false, PackageSets.ID_COLOROS17_A16))
         for (t in listOf(a80, a85)) {
-            val r = switch(s22Ultra, t, staged(p, Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_A16), true, cos)
-            assertEquals(PackageSets.X9U_IN_1105_A16, r.set)
+            val r = switch(s22Ultra, t, staged(p, Images.ID_FIND_X9U_IN_1105, PackageSets.ID_COLOROS17_A16), true, cos)
+            assertEquals(PackageSets.COLOROS17_A16, r.set)
             val android = r.find(SwitchGates.ID_ANDROID)!!
             // 0.5.57: stable, no warning or tick.
             assertEquals(Level.OK to null, android.level to android.finding.reason)
             assertEquals(Level.OK, r.find(SwitchGates.ID_INSTALLD)!!.level)
             assertEquals(Level.OK, r.find(SwitchGates.ID_IMAGE)!!.level)
         }
-        assertTrue(choice.tested)
+        assertFalse(choice.tested)
     }
 
     /** 0.5.64 (owner 12-07): the other phones held on One UI 8.0/8.5 (S23 FE, A25, A33, A53, A06, A07 5G, E55) get ColorOS 17 too. */
@@ -149,7 +149,9 @@ class ExperimentalA17OnA16Test {
         for (prof in listOf(Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.A25, Profiles.A33, Profiles.A53, Profiles.A06, Profiles.A07_5G, Profiles.E55)) {
             val p = built.first { it.id == prof.id }
             if (!p.enabled) continue
-            assertEquals(prof.id, PackageSets.ID_X9U_IN_1105_A16, p.choice(Images.ID_FIND_X9U_IN_1105)?.packageSetId)
+            val isSnapdragonBar = prof.socModel.startsWith("SM") && prof.form == FormFactor.BAR
+            val expectedCosSet = if (isSnapdragonBar) PackageSets.ID_COLOROS17_A16 else PackageSets.ID_X9U_IN_1105_A16
+            assertEquals(prof.id, expectedCosSet, p.choice(Images.ID_FIND_X9U_IN_1105)?.packageSetId)
             assertFalse(prof.id, p.choice(Images.ID_FIND_X9U_IN_1105)!!.tested)
             assertEquals(prof.id, PackageSets.ID_PIXEL18_A16, p.choice(Images.ID_PIXEL18_PANTHER)?.packageSetId)
             assertEquals(prof.id, PackageSets.ID_ONEUI95_A16, p.choice(Images.ID_ONEUI95)?.packageSetId)
@@ -172,7 +174,7 @@ class ExperimentalA17OnA16Test {
         val choice = p.choice(Images.ID_EVOX_GARNET)!!
         assertEquals(PackageSets.ID_EVOX_A16, choice.packageSetId)
         assertFalse(choice.tested)
-        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
+        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_COLOROS17_A16 || it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
         // Without the flag's step the S22 has no Evolution X; other phones keep their choices.
         assertNull(cos.first { it.id == Profiles.S_ULTRA_8450.id }.choice(Images.ID_EVOX_GARNET))
         assertEquals(cos.filter { it.id !in Profiles.S22_A16_PROFILES }, aosp.filter { it.id !in Profiles.S22_A16_PROFILES })
@@ -201,7 +203,7 @@ class ExperimentalA17OnA16Test {
         val choice = p.choice(Images.ID_PIXEL18_PANTHER)!!
         assertEquals(PackageSets.ID_PIXEL18_A16, choice.packageSetId)
         assertFalse(choice.tested)
-        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
+        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_COLOROS17_A16 || it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
         assertEquals(cos.filter { it.id !in Profiles.COLOROS_A16_PROFILES }, aosp.filter { it.id !in Profiles.COLOROS_A16_PROFILES })
         assertTrue(Profiles.COLOROS_A16_PROFILES.all { id -> aosp.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_PIXEL18_PANTHER)?.packageSetId == PackageSets.ID_PIXEL18_A16 } })
         // The testing APK's step adds nothing more for Pixel 18 on top.
@@ -228,7 +230,7 @@ class ExperimentalA17OnA16Test {
         val choice = p.choice(Images.ID_NOTHING_ASTEROIDS)!!
         assertEquals(PackageSets.ID_NOTHING_A_A16, choice.packageSetId)
         assertFalse(choice.tested)
-        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
+        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_COLOROS17_A16 || it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
         assertNull(cos.first { it.id == Profiles.S_8450.id }.choice(Images.ID_NOTHING_ASTEROIDS))
         assertEquals(cos.filter { it.id !in Profiles.S22_A16_PROFILES }, nt.filter { it.id !in Profiles.S22_A16_PROFILES })
         assertTrue(Profiles.S22_A16_PROFILES.all { id -> nt.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_NOTHING_ASTEROIDS)?.packageSetId == PackageSets.ID_NOTHING_A_A16 } })

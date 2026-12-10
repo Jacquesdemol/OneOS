@@ -49,6 +49,68 @@ class HostLockGuardTests(unittest.TestCase):
         coloros_text = COLOROS_GUARDS_TXT.read_text(encoding="utf-8")
         self.assertIn("# biometric-remove guard", coloros_text)
 
+    def test_return_to_oneui_stops_splash_and_passes_gate_c_on_locked_host_keyguard(self) -> None:
+        import subprocess
+        import tempfile
+
+        text = RETURN_SH.read_text(encoding="utf-8")
+        start = text.index("HOST_LOCK_CRED=0\n")
+        end = text.index("\nexec 9<&-\n", start)
+        gate_c = text[start:end]
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            stop_flag = root / "boot_stop"
+            fail_log = root / "failsafe.log"
+            say_log = root / "say.log"
+            proc_ss = root / "proc" / "1234"
+            proc_ss.mkdir(parents=True)
+            (proc_ss / "comm").write_text("system_server\n")
+            spblob = root / "spblob"
+            spblob.mkdir()
+            (spblob / "123456.pwd").write_text("pwd")
+
+            # Rewrite host paths to temp sandbox and execute Gate C loop with mock tools.
+            snippet = (
+                gate_c.replace("/proc/$ss/comm", f"{proc_ss}/comm")
+                .replace("/data/system/gatekeeper.*.key", f"{root}/no_gk.*.key")
+                .replace("/data/system_de/0/spblob/*.pwd", f"{spblob}/*.pwd")
+                .replace("/data/system_de/0/spblob/*.weaver", f"{spblob}/*.weaver")
+            )
+            script = (
+                f"ss=1234\n"
+                f"SOAK=0\n"
+                f"BB=$(command -v cat | xargs dirname >/dev/null && echo '')\n"
+                f"sleep() {{ :; }}\n"
+                f"cat() {{ /bin/cat \"$@\"; }}\n"
+                f"grep() {{ /bin/grep \"$@\"; }}\n"
+                f"getprop() {{\n"
+                f"  case \"$1\" in\n"
+                f"    init.svc.zygote) echo running ;;\n"
+                f"    service.bootanim.exit) echo 1 ;;\n"
+                f"  esac\n"
+                f"}}\n"
+                f"pidof() {{\n"
+                f"  case \"$1\" in\n"
+                f"    system_server) echo 1234 ;;\n"
+                f"    com.android.systemui) echo 5678 ;;\n"
+                f"  esac\n"
+                f"}}\n"
+                f"timeout() {{ shift 1; \"$@\"; }}\n"
+                f"am() {{ echo RUNNING_LOCKED; }}\n"
+                f"service() {{ echo 'Service window: found'; return 0; }}\n"
+                f"oneos_boot_stop() {{ : > '{stop_flag}'; }}\n"
+                f"say() {{ printf '%s\\n' \"$*\" >> '{say_log}'; }}\n"
+                f"failsafe() {{ printf '%s\\n' \"$*\" >> '{fail_log}'; exit 99; }}\n"
+                + snippet.replace('"$BB" cat', "cat").replace('"$BB" grep', "grep")
+                + "\n"
+            )
+            res = subprocess.run(["sh", "-ec", script], capture_output=True, text=True)
+            self.assertEqual(0, res.returncode, res.stderr + res.stdout)
+            self.assertTrue(stop_flag.exists(), "return splash must stop when One UI Keyguard is ready in RUNNING_LOCKED")
+            self.assertFalse(fail_log.exists(), "locked One UI host waiting for credential must not failsafe reboot")
+            self.assertIn("Return splash: stopped (One UI Keyguard ready for lockscreen unlock)", say_log.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

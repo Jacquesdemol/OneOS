@@ -729,8 +729,10 @@ android {
 
     buildTypes {
         release {
-            // What friends get: not debuggable, signed with the OneOS release key.
-            isMinifyEnabled = false
+            // Minified & shrunk release APK, signed with the OneOS release key.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }

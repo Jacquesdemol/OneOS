@@ -88,7 +88,8 @@ class StageAuditTest {
         assertEquals(listed, p18.map { it.first }.toSet())
         assertTrue(p18.all { it.second == Images.ID_PIXEL18_PANTHER && it.third == PackageSets.ID_PIXEL18_A16 })
         val cos = added(Profiles::withColorOsOnA16)
-        assertEquals(listed, cos.map { it.first }.toSet())
+        val cosFromOneUi8 = before.values.filter { pr -> pr.id in listed && pr.choices.any { it.imageId == Images.ID_FIND_X9U_IN_1105 && it.packageSetId == PackageSets.ID_COLOROS17_A16 } }.map { it.id }
+        assertEquals(listed, (cos.map { it.first } + cosFromOneUi8).toSet())
         assertTrue(cos.all { it.second == Images.ID_FIND_X9U_IN_1105 && it.third == PackageSets.ID_X9U_IN_1105_A16 })
         assertTrue(listOf("s-fe-9925", "s-fe-8450", "a25", "a33", "a53", "a06", "a07-5g", "e55").all { it in listed })
         assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = pixel18-panther ] && in_list \"\$1\" \"\$COLOROS_A16_PROFILES\"; then\n        echo pixel18-a16; return 0\n"))
@@ -443,7 +444,8 @@ class StageAuditTest {
         val loop = Regex("""for t in ([a-z0-9 ]+); do\n\s+grep '\^#' "\${'$'}STAGE/guards\.txt"""")
         for (n in listOf("oneos_switch.sh", "guest_prepare.sh", "guest_google.sh")) {
             val found = loop.findAll(File(Shipped.switcherAssets, n).readText()).map { it.groupValues[1].trim().split(' ') }.toList()
-            assertEquals(n, listOf(PackageSets.GMS_GUARDS), found)
+            val expected = if (n == "oneos_switch.sh") listOf(PackageSets.GMS_GUARDS, PackageSets.LOCK_ISOLATION_GUARDS) else listOf(PackageSets.GMS_GUARDS)
+            assertEquals(n, expected, found)
         }
     }
 

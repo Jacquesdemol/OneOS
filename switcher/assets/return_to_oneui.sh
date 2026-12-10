@@ -1558,7 +1558,11 @@ done
 say "One UI's system_server $ss"
 SOAK=${ONEOS_RETURN_SOAK:-10}
 case "$SOAK" in ''|*[!0-9]*) SOAK=10 ;; esac
-t=0; up=0
+HOST_LOCK_CRED=0
+for lp in /data/system/gatekeeper.*.key /data/system_de/0/spblob/*.pwd /data/system_de/0/spblob/*.weaver; do
+    [ -e "$lp" ] && { HOST_LOCK_CRED=1; break; }
+done
+t=0; up=0; locked_at=0; splash_stopped=0
 while :; do
     sleep 2; t=$((t + 2))
     # The pid's own name, not pidof's list: a child system_server forks is named
@@ -1573,15 +1577,37 @@ while :; do
         st=$(timeout 5 am get-started-user-state 0 2>&1)
         case "$st" in
             *RUNNING_UNLOCKED*) up=$t; say "user 0 unlocked after ${t}s" ;;
+            *RUNNING_LOCKED*)
+                if [ "$(getprop service.bootanim.exit 2>/dev/null)" = 1 ] ||
+                   { pidof com.android.systemui >/dev/null 2>&1 && timeout 3 service check window 2>/dev/null | "$BB" grep -q ': found'; }; then
+                    if [ $splash_stopped = 0 ] && type oneos_boot_stop >/dev/null 2>&1; then
+                        oneos_boot_stop
+                        splash_stopped=1
+                        say "Return splash: stopped (One UI Keyguard ready for lockscreen unlock)"
+                    fi
+                    if [ $locked_at = 0 ]; then
+                        locked_at=$t
+                        say "user 0 at One UI lockscreen after ${t}s (waiting for host PIN/password/pattern)"
+                    fi
+                fi ;;
             *nknown*|*rror*) pidof com.sec.android.app.launcher >/dev/null && { up=$t; say "One UI Home running after ${t}s"; } ;;
         esac
-        if [ $up -gt 0 ] && type oneos_boot_stop >/dev/null 2>&1; then
+        if [ $up -gt 0 ] && [ $splash_stopped = 0 ] && type oneos_boot_stop >/dev/null 2>&1; then
             oneos_boot_stop
+            splash_stopped=1
             say "Return splash: stopped (One UI is up)"
         fi
     fi
     [ $up -gt 0 ] && [ $t -ge $((up + SOAK)) ] && break
-    [ $up = 0 ] && [ $t -ge 180 ] && failsafe "user 0 not unlocked within 180 s"
+    if [ $up = 0 ] && [ $locked_at -gt 0 ]; then
+        lock_wait=$SOAK
+        [ "$HOST_LOCK_CRED" = 1 ] || [ $lock_wait -ge 12 ] || lock_wait=12
+        if [ $t -ge $((locked_at + lock_wait)) ]; then
+            say "Gate C: One UI system_server $ss and Keyguard stable for ${lock_wait}s with host screen lock active"
+            break
+        fi
+    fi
+    [ $up = 0 ] && [ $locked_at = 0 ] && [ $t -ge 180 ] && failsafe "user 0 not unlocked within 180 s"
 done
 
 exec 9<&-

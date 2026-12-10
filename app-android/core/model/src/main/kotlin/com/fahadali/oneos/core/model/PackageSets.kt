@@ -180,6 +180,7 @@ object PackageSets {
     const val ID_ONEUI95_A16 = "oneui95-a16"
     const val ID_INFINITYX_A16 = "infinityx-a16"
     const val ID_COLOROS17_A16 = "coloros17-a16"
+    const val ID_X9U_IN_1105_A16 = "x9u-in-1105-a16"
     const val ID_OXYGEN17_PAD = "oxygen17pad"
     const val ID_PIXELOS = "pixelos"
     const val ID_EVOX = "evox"
@@ -1233,9 +1234,6 @@ object PackageSets {
             PackageFile("samcam_bar.tar", FileRole.GUEST_FIX),
         approxBytes = 712_118_701L + 50_186_082L + 80L,
     )
-
-    /** The files of out/overlays_evox_a16_r5 without tethering_payload.img and cellbroadcast_payload.img, 0.5.57. */
-    private const val EVOX_A16_APPROX_BYTES = 892_972_163L + 8_388_608L
 
     val EVOX_A16_OWN_PAYLOADS: List<String> = listOf("npumanager", "webapp")
 
