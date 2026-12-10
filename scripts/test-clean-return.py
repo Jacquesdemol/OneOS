@@ -184,7 +184,9 @@ class CleanReturnAndSyncTests(unittest.TestCase):
 
         sw = (ROOT / "switcher/assets/oneos_switch.sh").read_text()
         self.assertIn("files.stat.boot", sw)
-        self.assertIn("vendor.oplus.hardware.performance.IPerformance/default", sw)
+        self.assertIn("--perf", sw)
+        cfms_stub = (ROOT / "switcher/patches/OneOSCfmsStub.java").read_text()
+        self.assertIn("vendor.oplus.hardware.performance.IPerformance/default", cfms_stub)
         self.assertIn("com.heytap.mall", sw)
         self.assertIn("ovl_early.sh", sw)
         self.assertIn("map unknown .* to default color mode", sw)

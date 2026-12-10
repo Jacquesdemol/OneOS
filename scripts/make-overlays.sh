@@ -396,6 +396,8 @@ case "$IMAGE_SDK" in
 esac
 echo "installd: the image is SDK $IMAGE_SDK, host table $(basename "$HOST_INSTALLD")"
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_installd_abi.py" "$WORK/services" "$HOST_INSTALLD")"
+# Bridge guest storage size queries and Settings Clear Data / Clear Cache to oneos_storaged inside the guest mount namespace.
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_storage_bridge.py" "$WORK/services" "$ROOT/switcher/patches/OneOSStorageHelper.smali")"
 # KnoxGuard 3.0 is never started in a One UI guest (patches/samsung_no_knoxguard30.py): it cannot
 # reach the phone's KnoxGuard TA and locked the guest's screen asking for data to report to
 # Samsung (A36 runs 9, 10). The old KnoxGuard service stays off through MysticGSI's
@@ -416,6 +418,34 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_weaver.py" "$W
 # Nor removes templates from the phone's fingerprint and face sensors, where
 # One UI's enrolments live (patches/guest_no_biometric_cleanup.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_biometric_cleanup.py" "$WORK/services")"
+# Nor removes a template when "Delete" is tapped in Settings, so One UI's
+# enrolments can be carried into the guest safely (patches/guest_no_biometric_remove.py).
+BIO_REMOVE=0
+if [ "${ONEOS_GUEST_FP_CHAIN:-0}" != 1 ]; then
+    if BIO_REMOVE_DIRS=$(python3 -I "$ROOT/switcher/patches/guest_no_biometric_remove.py" "$WORK/services" 2>/dev/null); then
+        KEY_DIRS="$KEY_DIRS $BIO_REMOVE_DIRS"
+        BIO_REMOVE=1
+    else
+        echo "guest_no_biometric_remove: skipped for this framework" >&2
+    fi
+fi
+# Non-OneUI guests need AIDL fingerprint fallback, sysfs UDFPS geometry, and optical touch/LHBM bridges
+# when their framework matches those hooks (One UI 9.5 drives Samsung HIDL/FOD directly).
+BIO_AIDL=0; BIO_UDFPS=0; BIO_SEH=0; BIO_TOUCHWATCH=0
+if [ "${ONEOS_GUEST_FP_CHAIN:-0}" != 1 ] && ! "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.build.version.oneui='; then
+    if D=$(python3 -I "$ROOT/switcher/patches/guest_force_aidl_fingerprint.py" "$WORK/services" 2>/dev/null); then
+        KEY_DIRS="$KEY_DIRS $D"; BIO_AIDL=1
+    fi
+    if D=$(python3 -I "$ROOT/switcher/patches/guest_udfps_location.py" "$WORK/services" 2>/dev/null); then
+        KEY_DIRS="$KEY_DIRS $D"; BIO_UDFPS=1
+    fi
+    if D=$(python3 -I "$ROOT/switcher/patches/guest_seh_touch.py" "$WORK/services" 2>/dev/null); then
+        KEY_DIRS="$KEY_DIRS $D"; BIO_SEH=1
+    fi
+    if D=$(python3 -I "$ROOT/switcher/patches/guest_fp_touchwatch.py" "$WORK/services" 2>/dev/null); then
+        KEY_DIRS="$KEY_DIRS $D"; BIO_TOUCHWATCH=1
+    fi
+fi
 # The phone's gatekeeper (screen lock), FRP partition and apexd stay One UI's;
 # guest apps get app ids from 15000 (no keystore namespace shared with One UI's
 # apps) and the guest makes no users or profiles (their per-user keys share
@@ -426,7 +456,7 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_biometric_clea
 # 0.5.00: with One UI's FRP active a guest PDB write fails as an I/O error instead of
 # killing system_server's main thread (A34 ColorOS 17, 0514e9ea; guest_pdb_frp_writes_fail.py).
 # A synthetic password Keystore refuses does not stop the guest (S26 Ultra LineageOS b5edb256; guest_sp_migration_tolerant.py).
-for g in guest_no_gatekeeper guest_pdb_readonly guest_pdb_frp_writes_fail guest_sp_migration_tolerant guest_pdb_init_survives guest_no_apex_installs guest_app_id_offset guest_ksu_manager_appid guest_no_new_users; do
+for g in guest_no_gatekeeper guest_pdb_readonly guest_pdb_frp_writes_fail guest_sp_migration_tolerant guest_pdb_init_survives guest_no_apex_installs guest_apex_overlay guest_app_id_offset guest_ksu_manager_appid guest_no_new_users; do
     NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
     KEY_DIRS="$KEY_DIRS $NEW"
 done
@@ -549,6 +579,8 @@ if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.buil
     # Set r6: VaultKeeperService unsupported when no ISehVaultKeeper HAL is registered (S23 family:
     # DmcService's boot-completed phase waited for it forever, setup wizard stuck, watchdog).
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_vaultkeeper_unreachable.py" "$WORK/services")" || exit 1
+    # Avoid 1s lazy-service polling when ISehRealTimeToken/default is not declared in host VINTF.
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_rtts_undeclared.py" "$WORK/services")" || exit 1
     # Set r6: a vendor <signer> stanza emptied by ignore_mac_permissions_package is dropped, not fatal
     # ("Unable to load SELinux MMAC policy" on the A07, S23 and Fold8).
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
@@ -558,6 +590,24 @@ elif grep -qs 'ignore_mac_permissions_package' "$WORK"/services/smali*/com/andro
     # One UI 8, e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy" with the phone's older vendor stanzas; the same on
     # the Galaxy A07 with pixel18 r7, d5aa03bfda3782a8 and 508656e3c29b3e99).
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
+fi
+# Prevent background software hotword microphone capture (word_detector_0 / AudioIn wakelock)
+# whenever OneOS enables debug.soundtrigger_middleware.use_mock_hal.
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_sw_hotword.py" "$WORK/services")" || exit 1
+# Prevent FingerprintService from appending fake "virtual" AIDL HAL when 0 hardware AIDL instances exist.
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_no_virtualhal.py" "$WORK/services")" || exit 1
+# Android 17 guest on Android 16 (One UI 8) host: avoid A17 adbdauth W0/W1 spin, A17 PROCPRIO layout mismatch,
+# missing A17 connectivity members/InCallService, and NearbyService missing-attribution boot-phase crash.
+if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_adbd_wifi_legacy.py" "$WORK/services")" || exit 1
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_lmkd_procprio.py" "$WORK/services")" || exit 1
+    if ! find "$WORK/services" -path '*/android/net/ConnectivityCallListenerService.smali' -print -quit | grep -q .; then
+        KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_call_listener_stub.py" "$WORK/services")" || exit 1
+    fi
+    a16cc_absent_ok=0
+    in_image /system/framework/oplus-services.jar && a16cc_absent_ok=1
+    KEY_DIRS="$KEY_DIRS $(ONEOS_A16CC_ABSENT_OK=$a16cc_absent_ok python3 -I "$ROOT/switcher/patches/a16_connectivity_compat.py" "$WORK/services")" || exit 1
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/a16_boot_phase_attribution.py" "$WORK/services")" || exit 1
 fi
 # A dex the added OneOS classes push past 65536 method references (the Pixel 9
 # Pro XL's classes2: 65568) gets them moved to a dex of their own after the
@@ -1279,10 +1329,18 @@ rm -f "$OUT/oneui_floating_add.txt"
 [ -n "$IMAGE_ONEUI" ] && export ONEOS_CAMERA_NATIVE_SKIP_BN=1
 if [ "${ONEOS_NO_CAMERA_ABI:-0}" = 1 ]; then
     echo "camera bridge: left out (ONEOS_NO_CAMERA_ABI=1)"
+    if [ "${ONEOS_A16_HOST:-0}" = 1 ] && in_image /system/framework/framework.jar; then
+        [ -f "$WORK/framework-cam.jar" ] || "$DEBUGFS" -R "dump /system/framework/framework.jar $WORK/framework-cam.jar" "$IMG" 2>/dev/null
+        "$ROOT/scripts/patch-built-jar.sh" "$WORK/framework-cam.jar" "$ROOT/switcher/patches/a16_connectivity_compat.py" "$OUT/framework_patched.jar"
+    fi
     rm -f "$WORK/framework-cam.jar"
 elif in_image /system/framework/framework.jar; then
     [ -f "$WORK/framework-cam.jar" ] || "$DEBUGFS" -R "dump /system/framework/framework.jar $WORK/framework-cam.jar" "$IMG" 2>/dev/null
     "$ROOT/scripts/patch-framework-camera.sh" "$WORK/framework-cam.jar" "$OUT"
+    if [ "${ONEOS_A16_HOST:-0}" = 1 ] && [ -f "$OUT/framework_patched.jar" ]; then
+        "$ROOT/scripts/patch-built-jar.sh" "$OUT/framework_patched.jar" "$ROOT/switcher/patches/a16_connectivity_compat.py" "$OUT/framework_patched.jar.a16"
+        mv -f "$OUT/framework_patched.jar.a16" "$OUT/framework_patched.jar"
+    fi
     rm -f "$WORK/framework-cam.jar"
 fi
 # ONEOS_NO_CAMERA_NATIVE=1: the Java bridge only (One UI 9.5 first boots: its BnCameraServiceListener
@@ -1310,6 +1368,10 @@ rm -f "$OUT/telephony-common_patched.jar"
 if [ -f "$OUT/framework_patched.jar" ] && in_image /system/framework/telephony-common.jar; then
     "$DEBUGFS" -R "dump /system/framework/telephony-common.jar $WORK/telephony-common.jar" "$IMG" 2>/dev/null
     "$ROOT/scripts/patch-built-jar.sh" "$WORK/telephony-common.jar" "$ROOT/switcher/patches/guest_smsc_international.py" "$WORK/telephony-common_smsc.jar"
+    if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
+        "$ROOT/scripts/patch-built-jar.sh" "$WORK/telephony-common_smsc.jar" "$ROOT/switcher/patches/a16_connectivity_compat.py" "$WORK/telephony-common_a16.jar"
+        mv -f "$WORK/telephony-common_a16.jar" "$WORK/telephony-common_smsc.jar"
+    fi
     "$ROOT/scripts/patch-built-jar.sh" "$WORK/telephony-common_smsc.jar" "$ROOT/switcher/patches/guest_sms_invalid_response.py" "$OUT/telephony-common_patched.jar"
     rm -f "$WORK/telephony-common.jar" "$WORK/telephony-common_smsc.jar"
 fi
@@ -1341,8 +1403,16 @@ if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
     # only when this line is there, as in the Pixel-family sets annotated by hand.
     echo "# biometric-remove guard: services_patched.jar never removes One UI's fingerprint or face templates (patches/guest_no_biometric_remove.py)"
     echo "# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py" 
+elif [ "$BIO_REMOVE" = 1 ]; then
+    bio_line="# biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py)"
+    [ "$BIO_AIDL" = 1 ] && bio_line="$bio_line; the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py)"
+    [ "$BIO_TOUCHWATCH" = 1 ] && bio_line="$bio_line; a finger on the optical sensor from the touch panel (patches/guest_fp_touchwatch.py)"
+    echo "$bio_line"
 fi
+[ "$BIO_UDFPS" = 1 ] && echo "# in-display fingerprint place: FingerprintProvider.getWorkaroundSensorProps asks OneOSUdfps (/data/system/oneos_udfps, from the phone's sysfs) first (patches/guest_udfps_location.py)"
+[ "$BIO_SEH" = 1 ] && echo "# optical sensor: FingerprintProvider.onPointerDown/onPointerUp light the panel's local HBM and send Samsung's touch request first (patches/guest_seh_touch.py, OneOSSehTouch; /data/system/oneos_fp_lhbm)"
     echo "# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
+    echo "# guest storage bridge: OneOSStorageHelper routes Settings app/user/external size and Clear Data/Cache to oneos_storaged (patches/guest_storage_bridge.py)"
     echo "# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)"
     [ "${OHAPTICS:-0}" = 1 ] && echo "# O-Haptics: oplus-services_patched.jar plays OPPO's linear-motor and RichTap effects on the Galaxy's vibrator (OneOSLinearHaptics, patches/coloros_ohaptics_wire.py)"
     [ "$VOLD_GVLD" = 1 ] && echo "# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)"
@@ -1368,6 +1438,7 @@ fi
         [ -f "$OUT/libcamera_client_patched.so" ] && echo "# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)"
         [ -f "$OUT/vivo-services_patched.jar" ] && echo "# vivo: vivo-services_patched.jar (patches/vivo_guards.py: no IOemNetd to One UI's netd, vivo-only HAL extensions; and the storage guards)"
         [ -f "$OUT/vivo-telephony-common-platform-ex_patched.jar" ] && echo "# vivo: vivo-telephony-common-platform-ex_patched.jar (patches/vivo_telephony.py: MtkRIL ready without MediaTek's mtkradioex services)"
+        [ "${ONEOS_A16_HOST:-0}" = 1 ] && echo "# A17-on-A16 patches (ONEOS_A16_HOST=1): a16_adbd_wifi_legacy.py, a16_lmkd_procprio.py, a16_call_listener_stub.py, a16_connectivity_compat.py, a16_boot_phase_attribution.py"
         (cd "$OUT" && sha256sum services_patched.jar $([ -f oplus-services_patched.jar ] && echo oplus-services_patched.jar) \
             $([ -f vivo-services_patched.jar ] && echo vivo-services_patched.jar) \
             $([ -f vivo-telephony-common-platform-ex_patched.jar ] && echo vivo-telephony-common-platform-ex_patched.jar) \
@@ -2093,6 +2164,26 @@ for name in art i18n runtime sdkext nfcservices tethering crashrecovery cellbroa
         echo "payload $name: not in the image (the host's module stays)"
     fi
 done
+rm -f "$OUT/tethering_connectivity_native_a17.so"
+if [ "${ONEOS_A16_HOST:-0}" = 1 ] && [ -s "$OUT/tethering_payload.img" ]; then
+    "$DEBUGFS" -R "dump /lib64/libcom.android.tethering.connectivity_native.so $OUT/tethering_connectivity_native_a17.so" \
+        "$OUT/tethering_payload.img" 2>/dev/null || true
+    if [ ! -s "$OUT/tethering_connectivity_native_a17.so" ] && command -v fsck.erofs >/dev/null 2>&1; then
+        rm -rf "$WORK/teth_erofs"
+        mkdir -p "$WORK/teth_erofs"
+        fsck.erofs --extract="$WORK/teth_erofs" "$OUT/tethering_payload.img" >/dev/null 2>&1 || true
+        [ -s "$WORK/teth_erofs/lib64/libcom.android.tethering.connectivity_native.so" ] &&
+            cp "$WORK/teth_erofs/lib64/libcom.android.tethering.connectivity_native.so" "$OUT/tethering_connectivity_native_a17.so"
+        rm -rf "$WORK/teth_erofs"
+    fi
+    if [ -s "$OUT/tethering_connectivity_native_a17.so" ]; then
+        chmod 644 "$OUT/tethering_connectivity_native_a17.so"
+        echo "built $OUT/tethering_connectivity_native_a17.so (for A17 libandroid.so on One UI 8 host)"
+    else
+        rm -f "$OUT/tethering_connectivity_native_a17.so"
+        echo "WARNING: libcom.android.tethering.connectivity_native.so not extracted from tethering_payload.img" >&2
+    fi
+fi
 
 # OneOS inside the guest (app-android/guest): "Back to One UI" from its screen
 # or its Quick Settings tile. guest_prepare.sh puts it in every guest's /oem as

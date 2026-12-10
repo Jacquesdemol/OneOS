@@ -202,7 +202,7 @@ def test_sem_featureutil_and_sw_hotword_patchers() -> None:
 def test_ld_config_awk() -> None:
     gp = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
     m = re.search(
-        r"    if \$BB awk '\n(.*?)\n' \"\$STAGE/ld\.config\.guest\.req\"",
+        r"    if \$BB awk '\n(FNR == 1 \{ f\+\+ \}.*?)\n' \"\$STAGE/ld\.config\.guest\.req\"",
         gp,
         re.DOTALL,
     )

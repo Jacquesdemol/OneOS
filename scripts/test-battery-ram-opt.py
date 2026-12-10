@@ -1081,7 +1081,7 @@ public class TestVendorSlice {
         ret_block = slice_block(
             RETURN_TO_ONEUI,
             'EX_A2DP_XML=$(cat $S/exynos_a2dp_sw_xml 2>/dev/null)\n',
-            '\n# Put the host',
+            '\n# 0.5.62: the guest\'s SoundBoosterPlus',
         )
         a2dp_watch_block = slice_block(
             GUEST_START,
@@ -1557,13 +1557,13 @@ public class TestVendorSlice {
     def test_0560_hybrid_merges_and_r21_freezer_fallback(self):
         r21_src = 'f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae'
         self.assertIn(f'{r21_src}:1:0)', GUEST_PREPARE)
-        self.assertIn('7ff3b994ba194b457b6d712c55d2d9462f6f8ea772c7cfb0489cb327650570c6', GUEST_PREPARE)
+        self.assertIn('26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0', GUEST_PREPARE)
         self.assertIn(f'{r21_src}:0:1)', GUEST_PREPARE)
         self.assertIn('9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305', GUEST_PREPARE)
         self.assertIn(f'{r21_src}:1:1)', GUEST_PREPARE)
-        self.assertIn('74a986df75e9df6f53b55e6da54bc3a8265f13623b3906104d3b0a2275c1a072', GUEST_PREPARE)
+        self.assertIn('edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005', GUEST_PREPARE)
         self.assertIn('coloros_face_enroll_expected()', GUEST_PREPARE)
-        self.assertIn('5706321bcf2542cfbd86d976a3b4c49a21337a5aa8f1f8c14c318f2d64682902', GUEST_PREPARE)
+        self.assertIn('3902c9e97ac8fa1ede2821095a44b9f3d7774d75aec741952b5d2f362d395f87', GUEST_PREPARE)
         self.assertIn('mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata', GUEST_PREPARE)
         self.assertIn('if [ -z "$SRV_EXP_SHA" ] && [ "$SRV_DO_FOD" = 1 ] && [ "$SRV_DO_FRZ" = 1 ]; then', GUEST_PREPARE)
         self.assertIn('1ac8d5cbce34666ca67fc5ec669fe4fdfe527718c4a25ac8345cab52f4082e8d', GUEST_PREPARE)
@@ -1635,7 +1635,7 @@ public class TestVendorSlice {
         self.assertIn('(long) start + (long) size', ur_src)
         self.assertIn('lastRecorderEventMs > 0L', ur_src)
         self.assertIn('RECHECK_LOCK', st_src)
-        self.assertIn('if (data != null && data.dataAvail() > 0)', cf_src)
+        self.assertIn('data != null && data.dataAvail() > 0', cf_src)
         self.assertIn('reply.writeNoException()', cf_src)
 
 
@@ -1866,7 +1866,7 @@ public class TestM1StubAbi {
         multi_to_sw_raw = slice_block(
             ONEOS_SWITCH,
             '            MULTI_SFX=0\n',
-            '\n            # HeyTap store kept off the CPU',
+            '\n            if [ $GUEST_OPLUS = 1 ] && [ \\"\\${ONEOS_GUEST_STORE_STOP:-1}\\" = 1 ]; then',
         )
         expanded = expand_sh_quoted(
             multi_to_sw_raw,
@@ -1899,7 +1899,7 @@ public class TestM1StubAbi {
                 launches.write_text('')
                 script = (
                     f'PID=99\n'
-                    f'ps() {{ printf "%s\n" {subprocess.list2cmdline([ps_out])}; }}\n'
+                    f'ps() {{ printf "%s\\n" {subprocess.list2cmdline([ps_out])}; sed -n "s/^nohup .* \\/system\\/bin\\/\\(app_process .*\\)$/\\1/p" "{launches}" 2>/dev/null; }}\n'
                     f'sleep() {{ :; }}\n'
                     f'pidof() {{ :; }}\n'
                     f'timeout() {{ shift 1; "$@"; }}\n'

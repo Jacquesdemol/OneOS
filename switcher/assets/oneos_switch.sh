@@ -48,11 +48,13 @@ LC_PATH=$(command -v logcat 2>/dev/null)
 # (/data/local/tmp/ksud-s25u-kdp, f2fs). Android's logcat is still under it: a wrapper runs it in a mount
 # namespace of its own (a slave of One UI's, so the unmount stays in it) with that mount taken off. It execs
 # "logcat" by name, so the capture's command line still starts with "logcat " (pgrep '^logcat ...').
+# 0.5.65: every mount on it comes off, not only the top one (S24 FE R2560, 0.5.64: the preflight saw Android's logcat
+# but the capture, started later, still ran the root tool: "unexpected argument '-b' ... Usage: logcat <COMMAND>").
 LCW=/data/local/tmp/oneos_logcat_bin
 if [ -z "$LOGCAT_BIN" ] && grep -q -F ' /system/bin/logcat ' /proc/self/mountinfo 2>/dev/null; then
     mkdir -p "$LCW" && rm -f "$LCW/logcat" &&
         printf '%s\n' '#!/system/bin/sh' \
-            "exec /system/bin/unshare -m /system/bin/sh -c 'mount -o rslave none / || exit 1; umount -l /system/bin/logcat 2>/dev/null; PATH=/system/bin:/system/xbin; export PATH; exec logcat \"\$@\"' logcat \"\$@\"" \
+            "exec /system/bin/unshare -m /system/bin/sh -c 'mount -o rslave none / || exit 1; for i in 1 2 3 4 5 6 7 8; do umount -l /system/bin/logcat 2>/dev/null || break; done; PATH=/system/bin:/system/xbin; export PATH; exec logcat \"\$@\"' logcat \"\$@\"" \
             > "$LCW/logcat.new" && chmod 755 "$LCW/logcat.new" &&
         if timeout 5 "$LCW/logcat.new" -d -t 1 >/dev/null 2>&1; then
             mv -f "$LCW/logcat.new" "$LCW/logcat" && LOGCAT_BIN="$LCW/logcat"
@@ -273,6 +275,14 @@ if [ "$APP" = 1 ]; then
     case "$RMAX:$RBLACK" in *[!0-9:]*|:*|*:) refuse "ONEOS_RETURN_MAX/ONEOS_RETURN_BLACK not numbers" ;; esac
     [ "$RMAX" -ge 300 ] && [ "$RMAX" -le 900 ] || refuse "ONEOS_RETURN_MAX=$RMAX (300..900)"
     [ "$RBLACK" -ge 60 ] && [ "$RBLACK" -le "$RMAX" ] || refuse "ONEOS_RETURN_BLACK=$RBLACK (60..ONEOS_RETURN_MAX)"
+    # GTA9/gta9wifi: OneOSBootStatus (boot splash) crashes at ART startup on this Samsung kernel.
+    # The guest runs fine but the black-screen timer fires at 150 s. Force both limits to 600 s
+    # so the user gets the full session window to reach the home screen past the black splash.
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+        RBLACK=600; RMAX=600
+        export ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600
+        echo "oneos_switch: GTA9 splash workaround: ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600"
+    ;; esac
     [ "${ONEOS_RETURN_KEYS:-1}" = 1 ] || refuse "ONEOS_RETURN_KEYS=$ONEOS_RETURN_KEYS"
     # 0.4.7: the app's session.env asks for the in-place return (run 48); any
     # check that fails there still reboots (return_to_oneui.sh failsafe).
@@ -1575,6 +1585,7 @@ for t in CaptureStateTracker libbinder.Parcel Parcel ResourcesManager MediaCodec
          UserAwareMgr OplusUIFirst_TS ANDR-PERF-CLIENT-SYS URCCFramework-lib-vendor UrccFramework-lib-vendor OplusBatteryServiceFeature \
          UAH-UahAdaptHelper OplusGcSupressionHelper OplusOptimizeRUSHelper QosScheduler AEC.AudioxService OplusUIFirst OplusUIFirst_TPD OplusUIFirst_FBA \
          NullBinder HoraeProxyUtil OplusGcSupressionExtImpl \
+         horae HoraeService midasd OplusKevent kevent HansManager OplusHansManager CrashBox Athena OplusBatteryService HeatmapThread OplusCameraManagerGlobal BlurApp_1.0.52-BaseDrawable \
          DatabaseUtils System.err SemCarrierFeature OplusStorageManagerFeature OplusGtxController OplusTrafficStats; do
     setprop "log.tag.$t" SILENT 2>/dev/null
 done
@@ -6540,13 +6551,38 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
     OVER=/sys/devices/system/cpu/cpufreq_limit/over_limit
     BLCD=/sys/class/power_supply/battery/lcd
     BSIOP=/sys/class/power_supply/battery/siop_level
+    GMF=/sys/class/kgsl/kgsl-3d0/devfreq/max_freq
+    GAF=/sys/class/kgsl/kgsl-3d0/devfreq/available_frequencies
+    SIOP=/sys/class/power_supply/battery/siop_level
     if [ $HEAT_CAP = 1 ]; then
-        echo \"# \$(date) OneOS heat cap: from 45, 47, 50 C skin every CPU policy at 80, 65, 50% of its top clock (2 C hysteresis); charging with the screen on, from 39.5, 42 C battery (or 44, 48 C direct charger) 80, 65%\" > \$F
+        echo \"# \$(date) OneOS heat cap: from 45, 47, 50 C skin asymmetric CPU (little 95/85/75%, big/prime 85/70/55%, 2 C hysteresis) + KGSL GPU 80/65% + siop_level; charging with screen on, from 39.5, 42 C battery (or 44, 48 C direct charger)\" > \$F
     else
         echo \"# \$(date) OneOS heat cap off (Cool down when hot): the guest thermal/charging bridge only\" > \$F
     fi
-    [ $GUEST_THERMAL_MAP = 1 ] && echo \"# guest thermal status from skin: NONE, LIGHT 47, MODERATE 50, SEVERE 53, the HAL status from 56 C (1 C hysteresis)\" >> \$F
+    [ $GUEST_THERMAL_MAP = 1 ] && echo \"# guest thermal status from skin: NONE, LIGHT 45, MODERATE 48, SEVERE 51, the HAL status from 55 C (1 C hysteresis)\" >> \$F
     [ $CHARGE_BRIDGE = 1 ] && echo \"# sec_battery bridge: lcd synced to backlight, siop_level 100 (<42 C), 70 (42-43.9 C), 50 (44-45.9 C), 30 (>=46 C), 1 C hysteresis\" >> \$F
+    gc=0; ghw=''; sc=0
+    [ -w \$GMF ] && [ -r \$GAF ] && ghw=\$(tr ' ' '\\n' < \$GAF 2>/dev/null | sort -rn | head -n 1)
+    case \"\$ghw\" in ''|*[!0-9]*) ghw='' ;; esac
+    min_hw=''; max_hw=''
+    for p in /sys/devices/system/cpu/cpufreq/policy*; do
+        hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
+        case \"\$hw\" in ''|*[!0-9]*) continue ;; esac
+        [ -z \"\$min_hw\" ] || [ \$hw -lt \$min_hw ] && min_hw=\$hw
+        [ -z \"\$max_hw\" ] || [ \$hw -gt \$max_hw ] && max_hw=\$hw
+    done
+    restore_siop() {
+        if [ -f $STAGE/siop_level.orig ] && [ -w \$SIOP ]; then
+            ov=\$(cat $STAGE/siop_level.orig 2>/dev/null)
+            case \"\$ov\" in ''|*[!0-9]*) ;; *) echo \$ov > \$SIOP 2>/dev/null ;; esac
+            rm -f $STAGE/siop_level.orig
+            sc=0
+            echo \" siop_level=\$(cat \$SIOP 2>/dev/null)\"
+            return 0
+        fi
+        rm -f $STAGE/siop_level.orig
+        sc=0
+    }
     full() {
         c=''
         if [ \"$HOST_LOW_POWER\" = 0 ] && [ -w \$CFL ] && [ \"\$(cat \$CFL 2>/dev/null)\" != -1 ]; then
@@ -6577,7 +6613,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
     lvl=0; chl=0; chbl=0; slvl=0; llcd=-1; first=1; sfirst=1; tl=-1; lp=''; htick=0; prev_on=-1; p0_saved=''
     while true; do
         if [ -f $STAGE/data/oneos_rec_stop ] || [ ! -s $STAGE/guest_mntns ]; then
-            [ \$lvl = 0 ] || full stopped
+            if [ \$lvl != 0 ] || [ -f $STAGE/siop_level.orig ]; then full stopped; fi
             if [ -z \"\$p0_saved\" ] && [ -f $STAGE/policy0_scaling_min_freq.before ] && [ ! -L $STAGE/policy0_scaling_min_freq.before ]; then
                 p0_saved=\$(cat $STAGE/policy0_scaling_min_freq.before 2>/dev/null)
             fi
@@ -7165,7 +7201,7 @@ if [ "$RETURN_MAX" -gt 0 ]; then
                       timeout 15 $BB nsenter -t \$SFP -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys sensorservice 2>/dev/null | grep -iE 'tap|doze|pickup|pick_up|wake|gesture|hinge|lid|hall' | head -60
                     } > \$D/doze.txt 2>&1
                     { for p in /sys/devices/system/cpu/cpufreq/policy*; do echo \"\$p cur/max/hw \$(cat \$p/scaling_cur_freq \$p/scaling_max_freq \$p/cpuinfo_max_freq 2>/dev/null | tr '\n' ' ')\"; done
-                      echo \"gpu cur \$(cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq 2>&1) max \$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>&1)\"
+                      echo \"gpu cur \$(cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq 2>&1) max \$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>&1); ged_cur \$(cat /sys/kernel/ged/hal/current_freqency 2>/dev/null) ged_boost \$(cat /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null)\"
                       timeout 10 logcat -d -s thermal_core 2>/dev/null | tail -n 3; } > \$D/throttle.txt 2>&1
                     # Galaxy S24 family kernel panics in free_pipe_info (10 reports, 0.4.84-0.5.01, ColorOS IN,
                     # OriginOS and Pixel 9 Pro XL): the exiting thread is almost always named libtimer.so (else
@@ -7347,6 +7383,9 @@ if [ "$RETURN_MAX" -gt 0 ]; then
                     /system/bin/sh $STAGE/tmp/capture_guest_crash.sh \"guest_dead_after_\${t}s\" 2>/dev/null || true
                     # 0.5.59: the guest's last log lines for the report even with Full session logs off.
                     timeout 15 logcat -b main,system,crash -d -t 6000 > $STAGE/guest_death_logcat.log 2>/dev/null
+                    # 0.5.65 (S24 ColorOS R2507, \"SELinux denied for service\"): the kernel's servicemanager and SELinux
+                    # lines at the death; the return's copy came minutes later and no longer named the service.
+                    { echo '== kernel at the death (servicemanager, SELinux)'; dmesg 2>/dev/null | grep -i -E 'servicemanager|service_manager|selinux' | tail -n 80; } >> $STAGE/guest_death_logcat.log 2>/dev/null
                     exec /system/bin/sh $STAGE/return_to_oneui.sh
                 fi
             fi
