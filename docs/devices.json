@@ -3150,6 +3150,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -3189,6 +3213,30 @@
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "x9u-in-1105-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
           "tested": false
         },
         {
@@ -3312,6 +3360,30 @@
           "tested": true
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "nothingos5-asteroids",
           "label": "Nothing OS 5.0, A series build",
           "set": "nothing-a-a16",
@@ -3360,6 +3432,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -3399,6 +3495,30 @@
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "x9u-in-1105-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
           "tested": false
         },
         {
@@ -3522,6 +3642,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -3570,6 +3714,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -3603,6 +3771,30 @@
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "x9u-in-1105-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
           "tested": false
         },
         {
@@ -3654,6 +3846,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -3688,6 +3904,30 @@
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "x9u-in-1105-a16",
           "tested": true
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -3736,6 +3976,30 @@
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "x9u-in-1105-a16",
           "tested": true
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -3789,6 +4053,30 @@
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "coloros17-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
           "tested": false
         },
         {
@@ -4068,6 +4356,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "nothingos5-asteroids",
           "label": "Nothing OS 5.0, A series build",
           "set": "nothing-a-a16",
@@ -4149,6 +4461,30 @@
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "coloros17-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
           "tested": false
         },
         {
@@ -4366,6 +4702,30 @@
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "x9u-in-1105-a16",
           "tested": true
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
         },
         {
           "image": "nothingos5-asteroids",
@@ -4884,6 +5244,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "nothingos5-asteroids",
           "label": "Nothing OS 5.0, A series build",
           "set": "nothing-a-a16",
@@ -5376,6 +5760,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "nothingos5-asteroids",
           "label": "Nothing OS 5.0, A series build",
           "set": "nothing-a-a16",
@@ -5424,6 +5832,30 @@
           "tested": false
         },
         {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
           "image": "nothingos5-asteroids",
           "label": "Nothing OS 5.0, A series build",
           "set": "nothing-a-a16",
@@ -5469,6 +5901,30 @@
           "image": "coloros17-findx9u-in-1105",
           "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
           "set": "coloros17-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
           "tested": false
         },
         {

@@ -4458,6 +4458,19 @@ while true; do
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global enable_cache_quota_calculation 0 >/dev/null 2>&1 &&
                     echo \"[UI Activator] cache quotas: calculation off (was \${CQ:-unset}; installd.setAppQuota is blocked in the container)\"
             fi
+            # Doze timings (owner 12-11, A36 Pixel 18 off charge: notifications late): Google's Pixel config
+            # overlays (Pixel 18, and the GApps AOSP systems carrying them) set device_idle inactive, sensing,
+            # locating and idle-after-inactive to 15 s, so the guest was in deep Doze under a minute after the
+            # screen went off with its next window 1-6 h away; a Telegram message waited 7.5 min, then arrived
+            # at once with Android's own 30 min / 4 min / 30 s / 30 min (A36, live). Only when the system's
+            # value is under 30 min and nothing set device_idle_constants. Every boot, every guest.
+            DIN=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup android android:integer/device_idle_inactive_to_ms 2>/dev/null)
+            DIC=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get global device_idle_constants 2>/dev/null)
+            case \"\$DIN\" in *[!0-9]*|'') DIN='' ;; esac
+            if [ -n \"\$DIN\" ] && [ \"\$DIN\" -lt 1800000 ] && { [ -z \"\$DIC\" ] || [ \"\$DIC\" = null ]; }; then
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global device_idle_constants inactive_to=1800000,sensing_to=240000,locating_to=30000,idle_after_inactive_to=1800000,motion_inactive_to=600000 >/dev/null 2>&1 &&
+                    echo \"[UI Activator] Doze: Android's timings (deep Doze 30 min after screen off; the system's own: \${DIN} ms)\"
+            fi
             # Knox's edmnativehelper, which One UI's cameraserver (shared with the
             # guest, left running) asks on every camera open. Only One UI's
             # system_server registers that name and the switch stops it, so the
@@ -5911,6 +5924,68 @@ while true; do
                     [ -z \"\$SDOFF\" ] || echo \"[UI Activator] stable display size: ONEOS_GUEST_STABLE_SIZE=${ONEOS_GUEST_STABLE_SIZE:-1}; overlays off:\$SDOFF\"
                 fi
             fi
+            # 0.5.57: Evolution X's About > Model card (owner, A36: show the Samsung device and the maintainer as OneOS -
+            # the OneOS maintainer with its picture; remove the Support button). Its config_deviceImageDrawable names a Settings
+            # drawable (empty: it downloads the picture of ro.evolution.device, a Redmi): here ic_device_diagnostics
+            # (Device diagnostics, not on a Galaxy), laid over with this phone's picture (guest_prepare, from SamDecryptor).
+            # The maintainer comes from Settings' evolution_maintainer_cache: written once per codename with OneOS, no donate
+            # link (no Support button) and a check time far ahead (never downloads Evolution X's own entry for it).
+            # Market name and codename: guest_props. ONEOS_GUEST_MODEL_CARD=0: off.
+            DPI=''
+            for f in $STAGE/data/local/tmp/oneos_devpic.png $STAGE/data/local/tmp/oneos_devpic.webp; do [ -s \$f ] && DPI=/data\${f#$STAGE/data}; done
+            if [ \"${ONEOS_GUEST_MODEL_CARD:-1}\" = 1 ] && [ -n \"\$DPI\" ]; then
+                MCO=''
+                gxo fabricate --target com.android.settings --name OneOSDevImg com.android.settings:drawable/ic_device_diagnostics drawable \$DPI &&
+                    gxo enable --user 0 com.android.shell:OneOSDevImg && MCO=\"\$MCO OneOSDevImg\"
+                gxo fabricate --target com.android.settings --name OneOSDevImgName com.android.settings:string/config_deviceImageDrawable string ic_device_diagnostics &&
+                    gxo enable --user 0 com.android.shell:OneOSDevImgName && MCO=\"\$MCO OneOSDevImgName\"
+                MCD=\$(getprop ro.product.device | tr -cd 'A-Za-z0-9_-')
+                MCP=$STAGE/data/user_de/0/com.android.settings/shared_prefs
+                MCF=\$MCP/evolution_maintainer_cache.xml
+                MCS='maintainer: kept'
+                if [ -z \"\$MCD\" ] || [ ! -d \$MCP ]; then
+                    MCS='maintainer: Settings has no prefs yet (next start)'
+                elif ! grep -q \"name=.maintainer_cnb_\$MCD.>OneOS\" \$MCF 2>/dev/null; then
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop com.android.settings >/dev/null 2>&1
+                    { if [ -s \$MCF ]; then
+                          sed -e 's#<map />#<map>#' -e '/<.map>/d' -e \"/cnb_\$MCD/d\" -e '/name=.cache_version./d' \$MCF
+                      else
+                          printf '%s\\n' \"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\" '<map>'
+                      fi
+                      echo '    <int name=\"cache_version\" value=\"3\" />'
+                      printf '    <string name=\"%s\">%s</string>\\n' maintainer_cnb_\$MCD 'OneOS' github_cnb_\$MCD oneos oem_cnb_\$MCD Samsung
+                      printf '    <boolean name=\"%s\" value=\"true\" />\\n' has_entry_cnb_\$MCD maintained_cnb_\$MCD
+                      printf '    <long name=\"cnb_%s_last_check\" value=\"4102444800000\" />\\n' \$MCD
+                      echo '</map>'
+                    } > \$MCF.oneos && chown 1000:1000 \$MCF.oneos && chmod 660 \$MCF.oneos &&
+                        chcon \$(stat -c %C \$MCP) \$MCF.oneos 2>/dev/null; mv -f \$MCF.oneos \$MCF && MCS=\"maintainer: OneOS for \$MCD\"
+                fi
+                echo \"[UI Activator] Evolution X Model card: picture \$DPI, overlays on:\${MCO:- none}; \$MCS\"
+            fi
+            # 0.5.57 (owner, A36 Evolution X on the charger: the screen did not go off, a lit wallpaper that flickered):
+            # LineageOS-based images keep the display on while charging (doze_on_charge, on by default), with its
+            # ambient wallpaper. Off once for a new stage, as One UI has it; the user's own choice later is kept.
+            if [ $GUEST_AOSP_SYSUI = 1 ] && [ ! -d $STAGE/data/oneos_doze_charge_default ]; then
+                DOC=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure doze_on_charge 2>/dev/null)
+                if [ \"\$DOC\" != 0 ] &&
+                   timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put secure doze_on_charge 0 >/dev/null 2>&1; then
+                    echo \"[UI Activator] display on while charging (doze_on_charge \$DOC) off, set once\"
+                fi
+                mkdir $STAGE/data/oneos_doze_charge_default 2>/dev/null
+            fi
+            # 0.5.69 (LineageOS 24 built for the OnePlus 15, S23 Ultra user, 12-11): its Settings has
+            # config_show_smooth_display false and the device overlay that would set it is not on a Galaxy, so both
+            # Display's Smooth display and Developer options' Force peak refresh rate were hidden (the screen still
+            # ran up to 120 Hz on its own). Settings' own flag through a fabricated overlay, like the doze ones; Settings
+            # still hides the switch on a 60 Hz panel. A36: the overlay changed Settings' lookup live.
+            if [ $GUEST_AOSP_SYSUI = 1 ]; then
+                SSD=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup com.android.settings com.android.settings:bool/config_show_smooth_display 2>/dev/null | tr -d '\r' | head -n 1)
+                if [ \"\$SSD\" = false ]; then
+                    gxo fabricate --target com.android.settings --name OneOSSmoothDisplay com.android.settings:bool/config_show_smooth_display 0x12 0xffffffff &&
+                        gxo enable --user 0 com.android.shell:OneOSSmoothDisplay &&
+                        echo \"[UI Activator] Settings: Smooth display (refresh rate) shown (config_show_smooth_display was false)\"
+                fi
+            fi
             # AOD (Pixel on the Z Fold8 Ultra, 0.4.59 test): a Pixel names its doze
             # service and \"AOD available\" in its vendor overlay, and a guest runs on
             # One UI's vendor, so the guest's dream manager had getDozeComponent()=null
@@ -6550,12 +6625,17 @@ while [ -s $STAGE/guest_mntns ] && [ ! -f $STAGE/data/oneos_rec_stop ]; do
     cur=$(cat /dev/cpuset/top-app/cgroup.procs 2>/dev/null | tr '\n' ' ')
     if [ "$cur" != "$last" ]; then
         last=$cur
+        NEW=' '
         for p in $cur; do
             read -r st < /proc/$p/stat 2>/dev/null || continue
             set -- ${st##*) }
             k="$p:${20}"
+            NEW="$NEW$k "
             case "$SEEN" in *" $k "*) continue ;; esac
-            SEEN="$SEEN$k "
+            # 0.5.69: the guest's own processes only. top-app also holds One UI's side, OneOS's helpers
+            # (logcat, sleep, getevent started from the app while it was in front): S24U EvoX 0.5.68 report
+            # marked 40 of them and logged no guest app.
+            [ -e /proc/$p/root/data/oneos_genv.sh ] || continue
             read -r c < /proc/$p/cmdline 2>/dev/null
             case "$c" in /*|'') continue ;; esac
             m=0
@@ -6571,6 +6651,9 @@ while [ -s $STAGE/guest_mntns ] && [ ! -f $STAGE/data/oneos_rec_stop ]; do
             done
             n=$((n + 1)); [ $n -le 40 ] && echo "$(date +%T) $c: $m thread(s)" >> $L
         done
+        # Only what is in top-app now: the list grew by every helper's sleep pid all session and was
+        # searched for each process every 3 s.
+        SEEN=$NEW
     fi
     sleep 3
 done
