@@ -74,9 +74,9 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A55 5G (SM-A556, s5e8845), not tested yet
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945)
-  - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
+  - Galaxy S22 (Snapdragon) (SM-S901, SM8450)
   - Galaxy M55s (SM-M558, SM7450), not tested yet
-  - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
+  - Galaxy S22 Ultra (au) (SCG14, SM8450)
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550), not tested yet
   - Galaxy S22 (Exynos) (SM-S901, s5e9925)
@@ -212,6 +212,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945), not tested yet
   - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
+  - Galaxy M55s (SM-M558, SM7450), not tested yet
   - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550), not tested yet
@@ -487,6 +488,8 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy Tab S11 (SM-X730, MT6991), not tested yet
   - Galaxy Tab S11 Ultra (SM-X930, MT6991), not tested yet
   - Galaxy Tab S11 Ultra 5G (SM-X936, MT6991), not tested yet
+  - Galaxy Tab S10 Lite (SM-X400, s5e8835), not tested yet
+  - Galaxy Tab S10 Lite 5G (SM-X406, s5e8835), not tested yet
 
 ## OriginOS 7, vivo PD2609MA build
 
@@ -585,6 +588,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945), not tested yet
   - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
+  - Galaxy M55s (SM-M558, SM7450), not tested yet
   - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550), not tested yet
@@ -692,6 +696,8 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy Tab S11 (SM-X730, MT6991), not tested yet
   - Galaxy Tab S11 Ultra (SM-X930, MT6991), not tested yet
   - Galaxy Tab S11 Ultra 5G (SM-X936, MT6991), not tested yet
+  - Galaxy Tab S10 Lite (SM-X400, s5e8835), not tested yet
+  - Galaxy Tab S10 Lite 5G (SM-X406, s5e8835), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750)
   - Galaxy S22 (au) (SCG13, SM8450)
   - Galaxy S22 (docomo) (SC-51C, SM8450)
@@ -752,6 +758,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945), not tested yet
   - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
+  - Galaxy M55s (SM-M558, SM7450), not tested yet
   - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550), not tested yet
@@ -831,6 +838,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945), not tested yet
   - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
+  - Galaxy M55s (SM-M558, SM7450), not tested yet
   - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550), not tested yet
@@ -909,6 +917,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945), not tested yet
   - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
+  - Galaxy M55s (SM-M558, SM7450), not tested yet
   - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550), not tested yet
