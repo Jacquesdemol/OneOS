@@ -1297,6 +1297,21 @@ LHBM=/sys/class/lcd/panel/local_hbm
 if [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
     v=$(cat "$LHBM" 2>/dev/null)
     case "$v" in 1|2) echo 0 > "$LHBM" 2>/dev/null && say "Return: local HBM was $v (fingerprint spot left on by the guest): off" ;; esac
+    # 0.5.73: owner and mode as One UI had them (oneos_switch.sh gave the node to the system user for the guest).
+    if [ -s "$S/host_lhbm_owner" ]; then
+        read -r lo lm < "$S/host_lhbm_owner"
+        chown "$lo" "$LHBM" 2>/dev/null && chmod "$lm" "$LHBM" 2>/dev/null &&
+            say "Return: local HBM owner/mode back to $lo $lm" && rm -f "$S/host_lhbm_owner"
+    fi
+fi
+GREEN=/sys/class/lcd/panel/fp_green_circle
+if [ -f "$GREEN" ] && [ ! -L "$GREEN" ]; then
+    [ "$(cat "$GREEN" 2>/dev/null)" = 1 ] && echo 0 > "$GREEN" 2>/dev/null && say "Return: the panel's fingerprint light circle was on: off"
+    if [ -s "$S/host_green_owner" ]; then
+        read -r go gm < "$S/host_green_owner"
+        chown "$go" "$GREEN" 2>/dev/null && chmod "$gm" "$GREEN" 2>/dev/null &&
+            say "Return: light circle owner/mode back to $go $gm" && rm -f "$S/host_green_owner"
+    fi
 fi
 BLCD=/sys/class/power_supply/battery/lcd
 if [ -f "$BLCD" ] && [ ! -L "$BLCD" ]; then echo 1 > "$BLCD" 2>/dev/null; fi

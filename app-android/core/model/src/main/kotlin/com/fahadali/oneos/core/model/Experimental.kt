@@ -59,10 +59,14 @@ object Experimental {
     /** The image's SDK it accepts there. */
     const val A17_IMAGE_SDK = 37
 
-    /** The SDK 37 images the tester build accepts on an SDK 36 phone: One UI 9.5, Infinity-X, ColorOS 17, Nothing OS 5, and Evolution X. */
-    val A17_ON_A16_IMAGES: Set<String> = setOf(Images.ID_ONEUI95, Images.ID_INFINITYX, Images.ID_FIND_X9U_IN_1105, Images.ID_NOTHING_ASTEROIDS, Images.ID_EVOX_GARNET)
+    /** The SDK 37 images the tester build accepts on an SDK 36 phone: One UI 9.5, Infinity-X, ColorOS 17, Nothing OS 5, Evolution X, and HyperOS 4 Global. */
+    val A17_ON_A16_IMAGES: Set<String> = setOf(Images.ID_ONEUI95, Images.ID_INFINITYX, Images.ID_FIND_X9U_IN_1105, Images.ID_NOTHING_ASTEROIDS, Images.ID_EVOX_GARNET, Images.ID_HYPEROS_HONGKONG)
 
-    /** One UI 9.5, Infinity-X, ColorOS 17 ([PackageSets.ID_COLOROS17_A16] / [PackageSets.ID_X9U_IN_1105_A16]), Nothing OS 5 ([PackageSets.ID_NOTHING_A_A16]), OxygenOS 17 Pad, or Evolution X/Pixel 18 ([AOSP_A16_SETS]) on a One UI 8 phone. */
+    /**
+     * One UI 9.5 on a One UI 8 phone, in a build with [on]; Infinity-X, ColorOS 17 ([PackageSets.ID_COLOROS17_A16] /
+     * [PackageSets.ID_X9U_IN_1105_A16]), Nothing OS 5 ([PackageSets.ID_NOTHING_A_A16]), HyperOS 4 Global ([PackageSets.ID_HYPER_HK_A16]),
+     * OxygenOS 17 Pad, or Evolution X / PixelOS / LineageOS / Pixel 18 ([AOSP_A16_SETS]).
+     */
     fun a17OnA16Pair(hostSdk: Int, image: ImageRef?, on: Boolean = a17OnA16, setId: String? = null): Boolean =
         on &&
             hostSdk == A16_HOST_SDK &&
@@ -73,6 +77,7 @@ object Experimental {
                     (image.id == Images.ID_INFINITYX && (setId == null || setId == PackageSets.ID_INFINITYX_A16)) ||
                     (image.id == Images.ID_FIND_X9U_IN_1105 && (setId == PackageSets.ID_COLOROS17_A16 || setId == PackageSets.ID_X9U_IN_1105_A16)) ||
                     (image.id == Images.ID_NOTHING_ASTEROIDS && setId == PackageSets.ID_NOTHING_A_A16) ||
+                    (image.id == Images.ID_HYPEROS_HONGKONG && setId == PackageSets.ID_HYPER_HK_A16) ||
                     (image.id == Images.ID_OXYGEN17_PAD && setId == PackageSets.ID_OXYGEN17_PAD) ||
                     (setId != null && AOSP_A16_SETS[image.id] == setId)
                 )
