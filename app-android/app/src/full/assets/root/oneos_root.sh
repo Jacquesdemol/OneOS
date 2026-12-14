@@ -1683,6 +1683,32 @@ do_begin() {
     say "@@OK begin $mode"
 }
 
+# Punch-hole zero-filled blocks in system.raw / *_payload.img (F2FS/ext4 sparse allocation).
+# Logical size (stat -c %s) and SHA-256 remain 100% identical; gracefully no-ops if fallocate -d
+# is unavailable or unsupported on the host filesystem.
+sparsify_file() { # <path> <expected_bytes> <label>
+    _sf_path=$1 _sf_bytes=$2 _sf_label=$3
+    [ -f "$_sf_path" ] && [ ! -L "$_sf_path" ] || return 0
+    _sf_before=$(du -sk "$_sf_path" 2>/dev/null | cut -f1)
+    _sf_ran=0
+    if fallocate -d "$_sf_path" 2>/dev/null; then
+        _sf_ran=1
+    else
+        [ -n "${BB:-}" ] || find_tools
+        if [ -n "${BB:-}" ] && "$BB" --list 2>/dev/null | grep -q -x fallocate && "$BB" fallocate -d "$_sf_path" 2>/dev/null; then
+            _sf_ran=1
+        fi
+    fi
+    [ "$_sf_ran" = 1 ] || return 0
+    _sf_got=$(stat -c %s "$_sf_path" 2>/dev/null)
+    [ "$_sf_got" = "$_sf_bytes" ] || die "sparsify $_sf_label changed logical size ($_sf_got != $_sf_bytes)"
+    _sf_after=$(du -sk "$_sf_path" 2>/dev/null | cut -f1)
+    if is_dec "$_sf_before" && is_dec "$_sf_after" && [ "$_sf_after" -lt "$_sf_before" ]; then
+        _sf_saved=$((_sf_before - _sf_after))
+        say "@@INFO sparsify $_sf_label: ${_sf_before} KiB -> ${_sf_after} KiB (reclaimed ${_sf_saved} KiB)"
+    fi
+}
+
 do_receive() {
     [ $# -eq 3 ] || usage "receive <name> <bytes> <sha256>"
     name=$1 bytes=$2 sum=$3
@@ -1716,6 +1742,9 @@ do_receive() {
     step "verify $name"
     [ "$(sha "$part")" = "$sum" ] || { rm -f "$part"; refuse "$name does not match its SHA-256"; }
     own "$part" "$mode" && mv -f "$part" "$dst" || die "could not put $name in place"
+    case "$name" in
+        system.raw|*_payload.img) sparsify_file "$dst" "$bytes" "$name" ;;
+    esac
     [ "$name" = system.raw ] && write_raw_id "$bytes" "$sum"
     record_received "$sum" "$name"
     say "@@OK receive $name"
@@ -1740,6 +1769,7 @@ do_keep_raw() {
         refuse "system.raw is not the $P_IMAGE image (SHA-256 differs): moved to the attic; pick the .gz"
     fi
     own "$f" 0644 || die "could not make system.raw root's"
+    sparsify_file "$f" "$1" system.raw
     write_raw_id "$1" "$2"
     record_received "$2" system.raw
     say "@@OK keep-raw"

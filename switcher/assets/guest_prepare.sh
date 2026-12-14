@@ -4142,6 +4142,7 @@ if [ -e "$MIUI_FW/miui-services.jar" ] || [ -L "$MIUI_FW/miui-services.jar" ]; t
     # not touched. Relative xi:include hrefs are made absolute, since the copy
     # no longer sits next to the files they name. ONEOS_GUEST_APM_XML=<vendor
     # file> picks the file, ONEOS_GUEST_APM_XML=0 leaves HyperOS's default.
+    rm -f "$STAGE/guest_bt_sw" "$STAGE/guest_bt_mod" "$STAGE/oneos_primary_a2dp_sw.xml" "$STAGE/exynos_a2dp_sw_xml"
     APM_X="${ONEOS_GUEST_APM_XML:-}"
     APM_A2DP=0
     if [ "$APM_X" != 0 ] && ! "$BB" grep -rqs 'android.hardware.audio.core' /vendor/etc/vintf/; then
@@ -4186,6 +4187,11 @@ if [ -e "$MIUI_FW/miui-services.jar" ] || [ -L "$MIUI_FW/miui-services.jar" ]; t
                $BB mount -t overlay overlay -o "ro,lowerdir=$APM_OV/up:$ROOTFS$APM_D" "$ROOTFS$APM_D"; then
                 echo "HyperOS audio policy: $APM_X as $APM_D/audio_policy_configuration_mi.xml (no AIDL audio HAL)${APM_NOTE:+; $APM_NOTE}${APM_USB:+; $APM_USB}${APM_DEEP:+; $APM_DEEP}"
                 apm_variants "$APM_OV/up/audio_policy_configuration_mi.xml"
+                case "$APM_NOTE" in
+                    *"vendor's Bluetooth module"*)
+                        echo module > "$STAGE/guest_bt_mod"
+                        [ "$(getprop ro.soc.manufacturer)" = QTI ] && echo module > "$STAGE/guest_bt_sw" ;;
+                esac
             else
                 echo "!!! WARNING: HyperOS audio policy: the overlay on $APM_D was refused; HyperOS keeps its default (speaker only, no Bluetooth audio)"
             fi
@@ -4202,7 +4208,9 @@ fi
 # ONEOS_GUEST_APM_A2DP=0 and ONEOS_GUEST_APM_USB=0 together leave the vendor's
 # file; each alone leaves out its own outputs.
 GAPM=/vendor/etc/audio_policy_configuration.xml
-rm -f "$STAGE/guest_bt_sw" "$STAGE/guest_bt_mod" "$STAGE/oneos_primary_a2dp_sw.xml" "$STAGE/exynos_a2dp_sw_xml"
+if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" ]; then
+    rm -f "$STAGE/guest_bt_sw" "$STAGE/guest_bt_mod" "$STAGE/oneos_primary_a2dp_sw.xml" "$STAGE/exynos_a2dp_sw_xml"
+fi
 if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" ] \
    && { [ "${ONEOS_GUEST_APM_A2DP:-1}" = 1 ] || [ "${ONEOS_GUEST_APM_USB:-1}" = 1 ] || [ "${ONEOS_GUEST_APM_DEEP_BUFFER:-1}" = 1 ]; } \
    && [ -f "$GAPM" ] && [ -f "$ROOTFS$GAPM" ] && [ ! -L "$ROOTFS$GAPM" ] \

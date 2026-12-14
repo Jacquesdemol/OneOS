@@ -418,6 +418,8 @@ object StageAudit {
         "kill",
         // 0.5.57: guest-fp-clear clears gatekeeper's record of the guests' fingerprint user (GUEST_FP_SERVICE only).
         "service",
+        // Sparse punch-hole of zero-filled blocks in staged system.raw / *_payload.img (fallocate -d only).
+        "fallocate",
     )
 
     private val WRITES = setOf("mkdir", "mv", "cp", "rm", "chown", "chmod")
@@ -668,8 +670,12 @@ object StageAudit {
             when (n) {
                 "\"\$BB\"" -> {
                     val first = args.firstOrNull()
-                    if (first != "--list" && first != "nsenter") p += "line ${c.line}: busybox $first"
+                    val bbFallocate = first == "fallocate" && args.getOrNull(1) == "-d"
+                    if (first != "--list" && first != "nsenter" && !bbFallocate) p += "line ${c.line}: busybox $first"
                     if (first == "nsenter" && args.subList(1, minOf(4, args.size)) != listOf("-t", "1", "-m")) p += "line ${c.line}: nsenter ${args.joinToString(" ")}"
+                }
+                "fallocate" -> {
+                    if (args.firstOrNull() != "-d") p += "line ${c.line}: fallocate ${args.joinToString(" ")}"
                 }
                 "rm" -> {
                     val purge = c.function == PURGE_FUNCTION && args == listOf("-rf", "\"\$TRASH\"")

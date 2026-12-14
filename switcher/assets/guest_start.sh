@@ -1595,29 +1595,38 @@ if [ -f /data/guest_audio.flag ]; then
     case "$A2F" in ""|*[!0-9]*) A2F=0 ;; esac
     if [ "$A2F" != 0 ]; then
         echo "=== $(date '+%F %T') session: l_a2dp_format=$A2F to the audio HAL" >> /data/oneos_a2dp.log
-        # S23 uses HIDL 7.1. Send through guest AudioSystem once AudioFlinger is ready.
-        if [ "$(getprop ro.product.vendor.device)" = dm1q ] &&
-           [ "$(getprop ro.soc.manufacturer)" = QTI ] &&
-           ! service check android.hardware.audio.core.IModule/default | grep -q ": found"; then
+        # Qualcomm HIDL 7.1 (S22/S22+/S22U SM8450, S23/S23+/S23U SM8550, Fold4/5): no AIDL
+        # IModule/default exists; send l_a2dp_format through guest AudioSystem once AudioFlinger
+        # is ready, and re-send if audioserver restarts.
+        if [ "$(getprop ro.soc.manufacturer)" = QTI ] &&
+           ! service check android.hardware.audio.core.IModule/default 2>/dev/null | grep -q ": found"; then
             (
-                # ART may compile for minutes before system_server publishes activity.
-                remaining=120
-                while ! service check media.audio_flinger 2>/dev/null | grep -q ": found"; do
-                    if [ "$remaining" -le 0 ]; then
-                        echo "S23 HIDL: timed out waiting for AudioFlinger"
-                        exit 1
+                af_prev=""
+                while :; do
+                    af_pid=$(dumpsys --pid media.audio_flinger 2>/dev/null | head -n 1 | tr -dc 0-9)
+                    if [ -n "$af_pid" ] && [ "$af_pid" != "$af_prev" ] &&
+                       service check media.audio_flinger 2>/dev/null | grep -q ": found"; then
+                        sent=0
+                        for delay in 0 3 6; do
+                            [ "$delay" = 0 ] || sleep "$delay"
+                            service check media.audio_flinger 2>/dev/null | grep -q ": found" || continue
+                            echo "$(date +%T) QTI HIDL ($(getprop ro.product.vendor.device)): sending l_a2dp_format=$A2F through AudioSystem (af pid $af_pid)"
+                            if /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "l_a2dp_format=$A2F"; then
+                                sent=1
+                                break
+                            fi
+                        done
+                        if [ "$sent" = 1 ]; then
+                            af_prev="$af_pid"
+                        else
+                            echo "$(date +%T) QTI HIDL: AudioSystem unavailable or parameter rejected (af pid $af_pid)"
+                            af_prev="$af_pid"
+                        fi
                     fi
-                    remaining=$((remaining - 1))
-                    sleep 3
+                    sleep 10
                 done
-                for delay in 0 5 10; do
-                    sleep "$delay"
-                    service check media.audio_flinger | grep -q ": found" || continue
-                    echo "S23 HIDL: sending l_a2dp_format=$A2F through AudioSystem"
-                    /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "l_a2dp_format=$A2F" && exit 0
-                done
-                echo "S23 HIDL: AudioSystem unavailable or parameter rejected"
             ) >> /data/oneos_a2dp.log 2>&1 &
+            echo "[Pivoted Root] A2DP offload: QTI HIDL l_a2dp_format=$A2F via AudioSystem (re-sent on audioserver restart; /data/oneos_a2dp.log)"
         else
             $BB sh -c 'v=$1; bb=$2
             s16() { echo $((4 + (${#1} * 2 + 5) / 4 * 4)); }

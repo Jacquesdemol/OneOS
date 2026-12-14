@@ -895,7 +895,7 @@ add)
     # IBluetooth (no vendor extension needed). ColorOS guests keep the image's
     # props. ONEOS_GUEST_SCO_MANAGED=1 keeps it.
     SCO=bluetooth.sco.managed_by_audio
-    if [ "$GUEST_OPLUS" = 0 ]; then
+    if [ "$(getprop "$SCO")" != true ]; then
         if [ "${ONEOS_GUEST_SCO_MANAGED:-0}" = 1 ]; then
             grep -q "^bluetooth\.sco\.managed_by_audio=" "$NEW" &&
                 echo "guest_props: $(grep "^bluetooth\.sco\.managed_by_audio=" "$NEW" | tail -n 1) kept for the session (ONEOS_GUEST_SCO_MANAGED=1: SCO left to the audio HAL)"
