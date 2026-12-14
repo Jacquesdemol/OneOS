@@ -11,4 +11,12 @@
         <item>All apps</item>
     </string-array>
     <string name="bring_select_visible_user">Select visible user apps</string>
+    <string name="bring_mode_apk_only">APK only</string>
+    <string name="bring_mode_with_data">APK + data</string>
+    <string name="bring_rec_cloud">Cloud sync · APK only recommended</string>
+    <string name="bring_rec_sensitive">Sensitive app · APK only recommended</string>
+    <string name="bring_details_apk_only">APK only (clean guest data)</string>
+    <string name="bring_sensitive_title">Copy data for %1$s?</string>
+    <string name="bring_sensitive_body">This app uses a primary-device session or hardware keystore (such as WhatsApp, banking, wallets, or 2FA).\n\nCopying its data into %2$s can sign you out of One UI or fail to open due to keystore2 isolation. Keeping it in APK only mode is safer (for WhatsApp, use Linked Devices / Companion Mode inside the guest).</string>
+    <string name="bring_sensitive_confirm">Copy data anyway</string>
 </resources>

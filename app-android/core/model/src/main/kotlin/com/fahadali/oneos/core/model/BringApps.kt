@@ -83,9 +83,131 @@ object BringApps {
                 (label.contains(query.trim(), ignoreCase = true) || pkg.contains(query.trim(), ignoreCase = true))
     }
 
+    /** How an app is brought from One UI into the guest. */
+    enum class Mode {
+        /** Copy the APKs and One UI's /data + /data/user_de/0 snapshot. */
+        WITH_DATA,
+        /** Copy only the APKs; the guest starts with a clean /data dir. */
+        APK_ONLY,
+    }
+
+    /** Offline recommendation profile for a candidate app. */
+    enum class Recommendation {
+        /** Cloud/multi-device app: safe and cleaner as APK-only. */
+        CLOUD_APK_ONLY,
+        /** Primary-device / hardware-keystore app: warn before copying data. */
+        SENSITIVE_APK_ONLY,
+        /** Local/offline app: default to copying data with the APK. */
+        DEFAULT_WITH_DATA,
+    }
+
+    /** One manifest entry in `selected.list`. */
+    data class Entry(val pkg: String, val mode: Mode = Mode.WITH_DATA)
+
+    /** Curated cloud/multi-device apps that work cleanly in APK-only mode. */
+    val CLOUD_APK_ONLY = setOf(
+        // Messengers & social
+        "org.telegram.messenger",
+        "org.telegram.messenger.web",
+        "org.thunderdog.challegram",
+        "com.discord",
+        "com.instagram.android",
+        "com.instagram.barcelona",
+        "com.twitter.android",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.reddit.frontpage",
+        "com.facebook.katana",
+        "com.facebook.orca",
+        "com.snapchat.android",
+        "com.linkedin.android",
+        "com.pinterest",
+        "tv.twitch.android.app",
+        // Music, streaming & media
+        "com.spotify.music",
+        "com.google.android.apps.youtube.music",
+        "com.google.android.youtube",
+        "com.netflix.mediaclient",
+        "com.amazon.avod.thirdpartyclient",
+        "com.disney.disneyplus",
+        "com.hbo.hbonow",
+        "com.wbd.stream",
+        // Browsers, productivity & cloud
+        "com.android.chrome",
+        "com.brave.browser",
+        "org.mozilla.firefox",
+        "com.microsoft.emmx",
+        "notion.id",
+        "com.x8bit.bitwarden",
+        "com.google.android.apps.docs",
+        "com.google.android.gm",
+        "com.microsoft.office.outlook",
+        "com.github.android",
+    )
+
+    /** Curated primary-device / hardware-bound apps where copying data risks disconnecting One UI or failing keystore2. */
+    val SENSITIVE_APK_ONLY = setOf(
+        // Primary-session messengers (use Companion Mode in guest instead of copying /data)
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        // 2FA authenticators
+        "com.google.android.apps.authenticator2",
+        "com.authy.authy",
+        "com.azure.authenticator",
+        "com.okta.android.auth",
+        "com.duo.mobile",
+        // Wallets
+        "com.google.android.apps.walletnfcrel",
+        "com.samsung.android.spay",
+        // Banks & fintechs
+        "com.nu.production",
+        "br.com.intermedium",
+        "com.itau",
+        "com.bradesco",
+        "com.santander.app",
+        "br.com.bb.android",
+        "br.com.gabba.Caixa",
+        "com.picpay",
+        "com.mercadopago.wallet",
+        "com.c6bank.app",
+        "br.com.xp.carteira",
+        "com.btg.pactual.digital",
+        "com.revolut.revolut",
+        "com.paypal.android.p2pmobile",
+    )
+
+    /** Complementary offline keywords to flag unlisted banking/wallet/2FA apps. */
+    val SENSITIVE_KEYWORDS = listOf(
+        "bank", "banco", "pay", "wallet", "pix", "auth", "token", "credito", "caixa", "invest",
+    )
+
+    /** Offline classification of a candidate app (package + optional display label). */
+    fun recommend(pkg: String, label: String = ""): Recommendation {
+        if (pkg in SENSITIVE_APK_ONLY) return Recommendation.SENSITIVE_APK_ONLY
+        if (pkg in CLOUD_APK_ONLY) return Recommendation.CLOUD_APK_ONLY
+        val hay = "${pkg.lowercase()} ${label.lowercase()}"
+        if (SENSITIVE_KEYWORDS.any { hay.contains(it) }) return Recommendation.SENSITIVE_APK_ONLY
+        return Recommendation.DEFAULT_WITH_DATA
+    }
+
+    /** Default bring mode for a candidate app based on [recommend]. */
+    fun defaultMode(pkg: String, label: String = ""): Mode = when (recommend(pkg, label)) {
+        Recommendation.CLOUD_APK_ONLY, Recommendation.SENSITIVE_APK_ONLY -> Mode.APK_ONLY
+        Recommendation.DEFAULT_WITH_DATA -> Mode.WITH_DATA
+    }
+
     /** The `selected.list` text for a set of packages (sorted, one per line, trailing newline). */
     fun manifest(packages: Collection<String>): String =
         packages.filter(PACKAGE::matches).distinct().sorted().joinToString("") { "$it\n" }
+
+    /**
+     * The `selected.list` text with per-package mode: `<pkg>` for [Mode.WITH_DATA],
+     * `<pkg> apk` for [Mode.APK_ONLY]. Backwards-compatible with older manifests.
+     */
+    fun manifest(packages: Collection<String>, modes: Map<String, Mode>): String =
+        packages.filter(PACKAGE::matches).distinct().sorted().joinToString("") { pkg ->
+            if (modes[pkg] == Mode.APK_ONLY) "$pkg apk\n" else "$pkg\n"
+        }
 
     /** What became of one copy in the stage, as the root verb `bring-status` tells it. */
     enum class CopyState { WAITING, INSTALLED, FAILED }
@@ -97,14 +219,22 @@ object BringApps {
      * One brought app in the stage (build 104). [stamp]: when its copy was
      * finished, in epoch seconds (0 for a copy made before build 104).
      * [why]: the guest's own words when it could not install it.
+     * [apkOnly]: true when the copy was collected with APK-only mode (no host /data).
      */
-    data class Copy(val pkg: String, val stamp: Long, val state: CopyState, val change: Change, val why: String? = null) {
+    data class Copy(
+        val pkg: String,
+        val stamp: Long,
+        val state: CopyState,
+        val change: Change,
+        val why: String? = null,
+        val apkOnly: Boolean = false,
+    ) {
         /** One UI's app or its data changed after the copy was made. */
         val newer: Boolean get() = change == Change.DATA || change == Change.APP
     }
 
     /**
-     * The `app <pkg> <stamp> <state> <change>` and `why <pkg> <reason>` result
+     * The `app <pkg> <stamp> <state> <change> [apk]` and `why <pkg> <reason>` result
      * lines of `bring-status`, by package. A line that is not exactly that is
      * dropped, so nothing the stage holds can name a state the app does not know.
      */
@@ -117,11 +247,16 @@ object BringApps {
         val out = LinkedHashMap<String, Copy>()
         for (line in results) {
             val p = line.split(' ')
-            if (p.size != 5 || p[0] != "app" || !PACKAGE.matches(p[1])) continue
+            val apkOnly = when (p.size) {
+                5 -> false
+                6 -> if (p[5] == "apk") true else continue
+                else -> continue
+            }
+            if (p[0] != "app" || !PACKAGE.matches(p[1])) continue
             val stamp = p[2].takeIf { it.length <= 12 }?.toLongOrNull()?.takeIf { it >= 0 } ?: continue
             val state = CopyState.entries.firstOrNull { it.name.lowercase() == p[3] } ?: continue
             val change = Change.entries.firstOrNull { it.name.lowercase() == p[4] } ?: continue
-            out[p[1]] = Copy(p[1], stamp, state, change, why[p[1]]?.takeIf { state == CopyState.FAILED && it.isNotEmpty() })
+            out[p[1]] = Copy(p[1], stamp, state, change, why[p[1]]?.takeIf { state == CopyState.FAILED && it.isNotEmpty() }, apkOnly)
         }
         return out.values.sortedBy { it.pkg }
     }
@@ -198,12 +333,30 @@ object BringApps {
         else -> null
     }
 
+    /**
+     * The entries in a `selected.list`, supporting `<pkg>` ([Mode.WITH_DATA]) and
+     * `<pkg> apk` ([Mode.APK_ONLY]), dropping blanks, comments, invalid packages,
+     * and unknown trailing tokens.
+     */
+    fun parseManifestEntries(text: String): List<Entry> {
+        val out = LinkedHashMap<String, Entry>()
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val parts = line.split(Regex("\\s+"))
+            val pkg = parts[0]
+            if (!PACKAGE.matches(pkg)) continue
+            val mode = when (parts.size) {
+                1 -> Mode.WITH_DATA
+                2 -> if (parts[1] == "apk") Mode.APK_ONLY else continue
+                else -> continue
+            }
+            out.putIfAbsent(pkg, Entry(pkg, mode))
+        }
+        return out.values.toList()
+    }
+
     /** The packages in a `selected.list`, dropping blanks, comments and anything not a package name. */
     fun parseManifest(text: String): List<String> =
-        text.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .filter(PACKAGE::matches)
-            .distinct()
-            .toList()
+        parseManifestEntries(text).map { it.pkg }
 }

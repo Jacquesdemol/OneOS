@@ -63,6 +63,8 @@ object SessionEnv {
     const val FULL_LOGS = "ONEOS_FULL_LOGS"
     /** 1: One UI's DCIM, Pictures, Download, Documents, Movies and Music shown inside the guest (guest_start.sh); 0: each system keeps its own storage (Settings, Share my files). */
     const val SHARE_FILES = "ONEOS_SHARE_FILES"
+    /** 1: dedicated /sdcard/OneOS_Shared folder mounted between One UI and the guest (guest_start.sh); 0: off. */
+    const val SHARED_FOLDER = "ONEOS_SHARED_FOLDER"
 
     /** How the return brings One UI back: always in place, with the reboot as its failsafe (return_to_oneui.sh). */
     const val RETURN_MODE = "ONEOS_RETURN_MODE"
@@ -89,6 +91,7 @@ object SessionEnv {
         VERBOSE_BOOT to Regex("[01]"),
         FULL_LOGS to Regex("[01]"),
         SHARE_FILES to Regex("[01]"),
+        SHARED_FOLDER to Regex("[01]"),
         RETURN_MODE to Regex("inplace"),
     )
 
@@ -165,6 +168,7 @@ object SessionEnv {
         out[VERBOSE_BOOT] = "0"
         out[FULL_LOGS] = "1"
         out[SHARE_FILES] = "0"
+        out[SHARED_FOLDER] = "1"
         out[RETURN_MODE] = "inplace"
         return out
     }
@@ -219,7 +223,7 @@ object SessionEnv {
                     // Either value is the launch's own choice (the pattern allows only 0 or 1).
                     k == HEAT_CAP -> Unit
                     k == SEC_IMS -> {} // 0 or 1, a launch's choice on any phone and image
-                    k == EDM_STUB || k == VERBOSE_BOOT || k == FULL_LOGS || k == SHARE_FILES -> {} // 0 or 1, a launch's choice on any phone and image
+                    k == EDM_STUB || k == VERBOSE_BOOT || k == FULL_LOGS || k == SHARE_FILES || k == SHARED_FOLDER -> {} // 0 or 1, a launch's choice on any phone and image
                     k != HIDE_GMS -> if (got != v) p += "$k=$got does not match profile $id ($v)"
                     got == "1" && image?.gmsHideable != true -> p += if (image?.googleServices == true) {
                         "$HIDE_GMS=1, but the ${image.shortName} image's sessions present Google services, which cannot be hidden"

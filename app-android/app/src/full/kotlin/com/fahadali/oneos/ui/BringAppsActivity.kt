@@ -2,10 +2,14 @@ package com.fahadali.oneos.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.format.DateUtils
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import com.fahadali.oneos.R
@@ -13,6 +17,8 @@ import com.fahadali.oneos.core.model.BringApps
 import com.fahadali.oneos.core.model.BringApps.Change
 import com.fahadali.oneos.core.model.BringApps.CopyState
 import com.fahadali.oneos.core.model.BringApps.Filter
+import com.fahadali.oneos.core.model.BringApps.Mode
+import com.fahadali.oneos.core.model.BringApps.Recommendation
 import com.fahadali.oneos.core.model.ImageRef
 import com.fahadali.oneos.core.model.Images
 import com.fahadali.oneos.core.model.Level
@@ -158,10 +164,11 @@ class BringAppsFragment : CardsFragment() {
                 ) { type, query ->
                     filter = type
                     search = query
-                    showApps(rows, candidates, copies, BringAppsJob.state.selected, BringAppsJob.state.busy, system)
+                    val cur = BringAppsJob.state
+                    showApps(rows, candidates, copies, cur.selected, cur.modes, cur.busy, system)
                 })
                 apps.addView(rows)
-                showApps(rows, candidates, copies, st.selected, st.busy, system)
+                showApps(rows, candidates, copies, st.selected, st.modes, st.busy, system)
             }
         }
 
@@ -317,6 +324,7 @@ class BringAppsFragment : CardsFragment() {
         candidates: List<BringAppsJob.Candidate>,
         copies: Map<String, BringApps.Copy>,
         selected: Set<String>,
+        modes: Map<String, Mode>,
         busy: Boolean,
         system: String,
     ) {
@@ -352,32 +360,117 @@ class BringAppsFragment : CardsFragment() {
             ) { on -> BringAppsJob.setVisible(ctx, userPackages, on) }
         }
         for (c in visible) {
-            val summary = rowSummary(c, copies[c.pkg], c.pkg in selected, system)
-            CardRows.tick(
+            val rec = if (c.system) Recommendation.DEFAULT_WITH_DATA else BringApps.recommend(c.pkg, c.label)
+            val mode = if (c.system) Mode.APK_ONLY else BringAppsJob.modeFor(c.pkg, c.label, modes)
+            val summary = rowSummary(c, copies[c.pkg], c.pkg in selected, rec, system)
+            val row = CardRows.tick(
                 rows, c.label,
                 if (c.system) getString(R.string.bring_system_row, summary) else summary,
                 checked = c.pkg in selected,
                 enabled = !busy,
             ) { on -> BringAppsJob.toggle(ctx, c.pkg, on) }
+            if (!c.system && row is LinearLayout && row.childCount > 0) {
+                row.addView(modeChip(ctx, c, mode, rec, !busy, system), row.childCount - 1)
+            }
         }
     }
 
+    /** Compact inline mode chip (`APK only` / `APK + data`) placed beside the checkbox for user apps. */
+    private fun modeChip(
+        ctx: Context,
+        c: BringAppsJob.Candidate,
+        mode: Mode,
+        rec: Recommendation,
+        enabled: Boolean,
+        system: String,
+    ): View {
+        val density = ctx.resources.displayMetrics.density
+        val padH = (8 * density).toInt()
+        val padV = (4 * density).toInt()
+        val marginEnd = (6 * density).toInt()
+        val apkOnly = mode == Mode.APK_ONLY
+        val accent = when {
+            !apkOnly && rec == Recommendation.SENSITIVE_APK_ONLY -> 0xFFD97706.toInt()
+            apkOnly && rec == Recommendation.SENSITIVE_APK_ONLY -> 0xFF0F766E.toInt()
+            apkOnly -> 0xFF2563EB.toInt()
+            else -> 0xFF6B7280.toInt()
+        }
+        val bg = GradientDrawable().apply {
+            cornerRadius = 12 * density
+            setColor((accent and 0x00FFFFFF) or 0x1F000000)
+            setStroke((1 * density).toInt().coerceAtLeast(1), (accent and 0x00FFFFFF) or 0x55000000)
+        }
+        return TextView(ctx).apply {
+            text = getString(if (apkOnly) R.string.bring_mode_apk_only else R.string.bring_mode_with_data)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(accent)
+            background = bg
+            gravity = Gravity.CENTER
+            setPadding(padH, padV, padH, padV)
+            isEnabled = enabled
+            isClickable = enabled
+            alpha = if (enabled) 1f else 0.45f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                this.marginEnd = marginEnd
+            }
+            setOnClickListener {
+                val next = if (apkOnly) Mode.WITH_DATA else Mode.APK_ONLY
+                if (next == Mode.WITH_DATA && rec == Recommendation.SENSITIVE_APK_ONLY) {
+                    confirmSensitiveWithData(c, system)
+                } else {
+                    BringAppsJob.setMode(ctx, c.pkg, next)
+                }
+            }
+        }
+    }
+
+    private fun confirmSensitiveWithData(c: BringAppsJob.Candidate, system: String) {
+        val ctx = requireContext()
+        AlertDialog.Builder(ctx)
+            .setTitle(getString(R.string.bring_sensitive_title, c.label))
+            .setMessage(getString(R.string.bring_sensitive_body, c.label, system))
+            .setPositiveButton(R.string.bring_sensitive_confirm) { _, _ ->
+                BringAppsJob.setMode(ctx, c.pkg, Mode.WITH_DATA)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     /** An app's line in the list: its version and package, or what became of its copy in the system. */
-    private fun rowSummary(c: BringAppsJob.Candidate, copy: BringApps.Copy?, ticked: Boolean, system: String): String = when {
-        copy == null -> if (c.version.isBlank()) c.pkg else getString(R.string.bring_app_summary, c.version, c.pkg)
-        ticked && copy.state == CopyState.INSTALLED -> getString(R.string.bring_row_again, system)
-        ticked -> getString(R.string.bring_row_ticked, system)
-        copy.state == CopyState.WAITING -> getString(R.string.bring_row_waiting, system)
-        copy.state == CopyState.FAILED -> getString(R.string.bring_row_failed, system)
-        copy.change == Change.APP -> getString(R.string.bring_row_newer_app, system)
-        copy.change == Change.DATA -> getString(R.string.bring_row_newer_data, system)
-        copy.stamp > 0 -> getString(R.string.bring_row_installed_on, system, date(copy.stamp))
-        else -> getString(R.string.bring_row_installed, system)
+    private fun rowSummary(
+        c: BringAppsJob.Candidate,
+        copy: BringApps.Copy?,
+        ticked: Boolean,
+        rec: Recommendation,
+        system: String,
+    ): String {
+        val base = when {
+            copy == null -> if (c.version.isBlank()) c.pkg else getString(R.string.bring_app_summary, c.version, c.pkg)
+            ticked && copy.state == CopyState.INSTALLED -> getString(R.string.bring_row_again, system)
+            ticked -> getString(R.string.bring_row_ticked, system)
+            copy.state == CopyState.WAITING -> getString(R.string.bring_row_waiting, system)
+            copy.state == CopyState.FAILED -> getString(R.string.bring_row_failed, system)
+            copy.change == Change.APP -> getString(R.string.bring_row_newer_app, system)
+            copy.change == Change.DATA -> getString(R.string.bring_row_newer_data, system)
+            copy.stamp > 0 -> getString(R.string.bring_row_installed_on, system, date(copy.stamp))
+            else -> getString(R.string.bring_row_installed, system)
+        }
+        val badge = when (rec) {
+            Recommendation.CLOUD_APK_ONLY -> getString(R.string.bring_rec_cloud)
+            Recommendation.SENSITIVE_APK_ONLY -> getString(R.string.bring_rec_sensitive)
+            Recommendation.DEFAULT_WITH_DATA -> null
+        }
+        return if (badge != null && (copy == null || ticked)) "$base\n$badge" else base
     }
 
     /** A copy in Details: the package, what became of it, and what One UI has that it does not. */
     private fun copyLines(c: BringApps.Copy, system: String): String = listOfNotNull(
         c.pkg,
+        if (c.apkOnly) getString(R.string.bring_details_apk_only) else null,
         when (c.state) {
             CopyState.WAITING ->
                 if (c.stamp > 0) getString(R.string.bring_state_waiting_on, date(c.stamp)) else getString(R.string.bring_state_waiting)

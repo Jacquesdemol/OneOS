@@ -96,6 +96,9 @@ class AdvancedFragment : CardsFragment() {
         CardRows.toggle(sessions, getString(R.string.advanced_share_files_title), getString(R.string.advanced_share_files_summary), SessionPrefs.shareFiles(ctx)) { on ->
             SessionPrefs.setShareFiles(ctx, on)
         }
+        CardRows.toggle(sessions, getString(R.string.advanced_shared_folder_title), getString(R.string.advanced_shared_folder_summary), SessionPrefs.sharedFolder(ctx)) { on ->
+            SessionPrefs.setSharedFolder(ctx, on)
+        }
         CardRows.toggle(sessions, getString(R.string.usage_count_title), getString(R.string.usage_count_summary), SessionPrefs.usageCount(ctx)) { on ->
             SessionPrefs.setUsageCount(ctx, on)
         }

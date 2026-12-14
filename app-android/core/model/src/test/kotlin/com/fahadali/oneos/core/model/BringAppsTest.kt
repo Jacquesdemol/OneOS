@@ -192,4 +192,71 @@ class BringAppsTest {
         val pkgs = listOf("com.whatsapp", "nekox.messenger", "org.telegram.messenger")
         assertEquals(pkgs.sorted(), BringApps.parseManifest(BringApps.manifest(pkgs)))
     }
+
+    @Test
+    fun manifestWithModesRoundTripsAndDropsInvalidTokens() {
+        val text = BringApps.manifest(
+            listOf("com.whatsapp", "org.telegram.messenger", "nekox.messenger", "bad pkg"),
+            mapOf(
+                "com.whatsapp" to BringApps.Mode.APK_ONLY,
+                "org.telegram.messenger" to BringApps.Mode.APK_ONLY,
+                "nekox.messenger" to BringApps.Mode.WITH_DATA,
+            ),
+        )
+        assertEquals(
+            "com.whatsapp apk\nnekox.messenger\norg.telegram.messenger apk\n",
+            text,
+        )
+        assertEquals(
+            listOf(
+                BringApps.Entry("com.whatsapp", BringApps.Mode.APK_ONLY),
+                BringApps.Entry("nekox.messenger", BringApps.Mode.WITH_DATA),
+                BringApps.Entry("org.telegram.messenger", BringApps.Mode.APK_ONLY),
+            ),
+            BringApps.parseManifestEntries(text + "com.bad.flag data\ncom.extra.tok apk extra\n"),
+        )
+        assertEquals(
+            listOf("com.whatsapp", "nekox.messenger", "org.telegram.messenger"),
+            BringApps.parseManifest(text),
+        )
+    }
+
+    @Test
+    fun curatedListsAndHeuristicClassifyAppsCorrectly() {
+        // Cloud apps -> CLOUD_APK_ONLY -> default APK_ONLY
+        for (pkg in listOf("org.telegram.messenger", "com.spotify.music", "com.discord", "com.instagram.android", "com.github.android")) {
+            assertEquals(pkg, BringApps.Recommendation.CLOUD_APK_ONLY, BringApps.recommend(pkg))
+            assertEquals(pkg, BringApps.Mode.APK_ONLY, BringApps.defaultMode(pkg))
+        }
+        // Sensitive apps -> SENSITIVE_APK_ONLY -> default APK_ONLY
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b", "com.nu.production", "com.google.android.apps.authenticator2", "com.samsung.android.spay")) {
+            assertEquals(pkg, BringApps.Recommendation.SENSITIVE_APK_ONLY, BringApps.recommend(pkg))
+            assertEquals(pkg, BringApps.Mode.APK_ONLY, BringApps.defaultMode(pkg))
+        }
+        // Keyword heuristic on package or label -> SENSITIVE_APK_ONLY
+        assertEquals(BringApps.Recommendation.SENSITIVE_APK_ONLY, BringApps.recommend("com.example.mybank", "My App"))
+        assertEquals(BringApps.Recommendation.SENSITIVE_APK_ONLY, BringApps.recommend("com.example.foo", "Carteira Pix"))
+        assertEquals(BringApps.Recommendation.SENSITIVE_APK_ONLY, BringApps.recommend("com.example.corp", "Corp Auth Token"))
+        // Local/offline apps -> DEFAULT_WITH_DATA -> default WITH_DATA
+        assertEquals(BringApps.Recommendation.DEFAULT_WITH_DATA, BringApps.recommend("org.example.notes", "Offline Notes"))
+        assertEquals(BringApps.Mode.WITH_DATA, BringApps.defaultMode("org.example.notes", "Offline Notes"))
+    }
+
+    @Test
+    fun parseStatusRecognizesOptionalApkOnlyFlag() {
+        val copies = BringApps.parseStatus(
+            listOf(
+                "app com.whatsapp 1794300100 installed same apk",
+                "app org.example.notes 1794300200 waiting data",
+                "app com.bad.extra 1794300300 waiting same invalid",
+            ),
+        )
+        assertEquals(
+            listOf(
+                BringApps.Copy("com.whatsapp", 1794300100, BringApps.CopyState.INSTALLED, BringApps.Change.SAME, apkOnly = true),
+                BringApps.Copy("org.example.notes", 1794300200, BringApps.CopyState.WAITING, BringApps.Change.DATA, apkOnly = false),
+            ),
+            copies,
+        )
+    }
 }

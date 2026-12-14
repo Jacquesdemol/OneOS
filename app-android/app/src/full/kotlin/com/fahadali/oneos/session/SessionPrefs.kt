@@ -244,6 +244,10 @@ object SessionPrefs {
     fun shareFiles(ctx: Context): Boolean = p(ctx).getBoolean("share_files", false)
     fun setShareFiles(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("share_files", enabled).apply() }
 
+    /** Dedicated OneOS_Shared folder (Settings / Advanced), `ONEOS_SHARED_FOLDER` for every launch: on by default; mounts only /sdcard/OneOS_Shared between One UI and the guest. */
+    fun sharedFolder(ctx: Context): Boolean = p(ctx).getBoolean("shared_folder", true)
+    fun setSharedFolder(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("shared_folder", enabled).apply() }
+
     /**
      * Interface style (Settings): [UI_CLASSIC] (default) or [UI_NEW], the New look by wr3cckl3ss (the systems
      * drum, the setup timeline, the system page grid and the restyled cards). Each screen reads it when it opens.

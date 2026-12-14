@@ -1348,6 +1348,18 @@ getprop > "$S/inplace_props.after"
 changed=$("$BB" awk -F'\\]: \\[' 'NR == FNR {b[$1] = $2; next} ($1 in b) ? b[$1] != $2 : $2 != "]" {sub(/^\[/, "", $1); print $1}' "$BASE/props" "$S/inplace_props.after" |
     "$BB" grep -vE '^(init\.svc|init\.svc_debug_pid|ro\.boottime|persist\.|sys\.system_server|debug\.|log\.tag|vendor\.debug)' | "$BB" tr '\n' ' ')
 say "props: restored; other changes since the switch: ${changed:-none}"
+# Dedicated OneOS_Shared folder: normalize only entries whose owner differs from media_rw
+# (1023:1023) before SELinux returns to Enforcing; never follow symlinks, never blind chown -R.
+if [ -d /data/media/0/OneOS_Shared ] && [ ! -L /data/media/0/OneOS_Shared ]; then
+    "$BB" find /data/media/0/OneOS_Shared -mindepth 1 \( ! -user 1023 -o ! -group 1023 \) 2>/dev/null |
+        while IFS= read -r _sf; do
+            [ -L "$_sf" ] && continue
+            chown -h 1023:1023 "$_sf" 2>/dev/null || true
+            chcon -h u:object_r:media_rw_data_file:s0 "$_sf" 2>/dev/null || true
+        done
+    chown 1023:1023 /data/media/0/OneOS_Shared 2>/dev/null || true
+    chcon u:object_r:media_rw_data_file:s0 /data/media/0/OneOS_Shared 2>/dev/null || true
+fi
 # SELinux back before any One UI process starts (was last, after zygote).
 [ "$(cat "$BASE/selinux")" = Enforcing ] && setenforce 1 2>/dev/null
 [ "$(getenforce 2>/dev/null)" = "$(cat "$BASE/selinux")" ] || failsafe "SELinux is $(getenforce 2>/dev/null), was $(cat "$BASE/selinux")"
@@ -1667,6 +1679,15 @@ say "Watchdog feeder stopped (0 residual daemons)"
 (
     /system/bin/sh $S/check_host_apex.sh after-inplace >> "$IPLOG" 2>&1 || say "!!! a One UI APEX file read failed after the restart (see return_inplace.log)"
 ) &
+# Dedicated OneOS_Shared folder: notify MediaProvider asynchronously so files added by the guest
+# appear immediately in Samsung Gallery without blocking the return path.
+if [ -d /data/media/0/OneOS_Shared ] && [ ! -L /data/media/0/OneOS_Shared ]; then
+    (
+        sleep 5
+        /system/bin/content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 ||
+            /system/bin/am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///storage/emulated/0/OneOS_Shared >/dev/null 2>&1 || true
+    ) </dev/null >/dev/null 2>&1 &
+fi
 if [ -d "$LOGS" ] && [ ! -L "$LOGS" ]; then
     if [ "${ONEOS_RETURN_DEBUG_WATCHERS:-0}" = 1 ] || [ "${RETURN_WARN:-0}" = 1 ]; then
         ONEOS_RE='IQ: Notifying installation update|IV2: (Rejecting|request install failure)|cannot process install request|Unauthenticated delivery|Cannot get valid account|Unauth not supported|No current account found|INSTALL_FAILED|installation completed for package|Commit of session|Download failed|DS: .*(error|fail)|setKeyAttestationCheckFailed|finishCalled for ControlledActivity, resultCode|AccountManager notifies account update|Device is now provisioned|requestExpressIntegrityToken|requestIntegrityToken|Integrity key attestation|no longer exists|account is null|Cached accounts updated|No account for auth token|IV2: Task Failed|Refreshing user settings' ONEOS_L="$LOGS" ONEOS_S="$S" "$BB" sh -c '

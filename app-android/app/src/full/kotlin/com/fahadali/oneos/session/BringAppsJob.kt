@@ -57,6 +57,8 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
         val candidates: List<Candidate>? = null,
         /** The packages ticked for [imageId] and not brought yet (kept in prefs). */
         val selected: Set<String> = emptySet(),
+        /** Explicit per-package bring mode overrides for [imageId] (kept in prefs). */
+        val modes: Map<String, BringApps.Mode> = emptyMap(),
         /** Every app the stage holds a copy or a mark of (root's answer when [copies] is read, else what prefs remember). */
         val brought: Set<String> = emptySet(),
         /** KiB the last Bring copied. */
@@ -88,6 +90,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
     /** Up to build 103: one set of ticks for every system, never used up. Dropped, so an old tick brings nothing again. */
     private const val KEY_SELECTED_OLD = "selected"
     private const val KEY_TICKS = "ticks"
+    private const val KEY_MODES = "modes"
     private const val KEY_BROUGHT = "brought"
 
     /** The launcher's refusal when the stage's root script is not this build's (RootScript.TEMPLATE). */
@@ -128,6 +131,47 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
         prefs(ctx).edit().putStringSet(ticksKey(image), ticks).remove(KEY_SELECTED_OLD).apply()
     }
 
+    private fun modesKey(image: String?) = "$KEY_MODES:${image ?: "-"}"
+
+    private fun modesOf(ctx: Context, image: String?): Map<String, BringApps.Mode> {
+        val raw = prefs(ctx).getStringSet(modesKey(image), emptySet()).orEmpty()
+        val out = LinkedHashMap<String, BringApps.Mode>()
+        for (entry in raw) {
+            val i = entry.indexOf(':')
+            if (i <= 0) continue
+            val pkg = entry.substring(0, i)
+            if (!BringApps.PACKAGE.matches(pkg)) continue
+            when (entry.substring(i + 1)) {
+                "apk" -> out[pkg] = BringApps.Mode.APK_ONLY
+                "data" -> out[pkg] = BringApps.Mode.WITH_DATA
+            }
+        }
+        return out
+    }
+
+    private fun saveModes(ctx: Context, image: String?, modes: Map<String, BringApps.Mode>) {
+        val encoded = modes.entries.mapTo(HashSet()) { (pkg, mode) ->
+            "$pkg:${if (mode == BringApps.Mode.APK_ONLY) "apk" else "data"}"
+        }
+        prefs(ctx).edit().putStringSet(modesKey(image), encoded).apply()
+    }
+
+    /** Effective bring mode for [pkg]: explicit user override, else offline recommendation default. */
+    fun modeFor(pkg: String, label: String = "", overrides: Map<String, BringApps.Mode> = state.modes): BringApps.Mode =
+        overrides[pkg] ?: BringApps.defaultMode(pkg, label)
+
+    /** Sets and persists the bring mode for [pkg] on the current system. */
+    fun setMode(ctx: Context, pkg: String, mode: BringApps.Mode) {
+        if (!BringApps.PACKAGE.matches(pkg)) return
+        val app = ctx.applicationContext
+        change { st ->
+            if (st.phase == Phase.COLLECTING || st.phase == Phase.CLEARING) return@change null
+            val next = st.modes + (pkg to mode)
+            saveModes(app, st.imageId, next)
+            st.copy(modes = next)
+        }
+    }
+
     /** The ticks the list can show: the apps still installed (all of them while the list is not read). */
     private fun shown(ticks: Set<String>, candidates: List<Candidate>?): Set<String> =
         if (candidates == null) ticks else ticks.intersect(candidates.map { it.pkg }.toSet())
@@ -147,6 +191,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
             st.copy(
                 phase = if (st.phase == Phase.LOADING) Phase.LOADING else Phase.IDLE,
                 stageKey = key, imageId = image, selected = shown(ticksOf(app, image), st.candidates),
+                modes = modesOf(app, image),
                 brought = broughtIn(app, key), broughtKib = 0, message = null, failed = false,
                 copies = null, log = emptyList(), stale = false, skipped = emptySet(), notes = emptyList(),
             )
@@ -358,7 +403,9 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
     private fun bring(app: Context, key: String?, image: String?, chosen: List<String>, onApp: (String) -> Unit): Outcome {
         val r = runCatching {
             su(app)
-            val bytes = BringApps.manifest(chosen).toByteArray()
+            val overrides = modesOf(app, image)
+            val effectiveModes = chosen.associateWith { pkg -> modeFor(pkg, label(app, pkg), overrides) }
+            val bytes = BringApps.manifest(chosen, effectiveModes).toByteArray()
             RootVerbs.run(
                 app, RootScript.Verb.BRING_COLLECT, listOf(bytes.size.toString()),
                 feed = RootShell.Feed { it.write(bytes) },

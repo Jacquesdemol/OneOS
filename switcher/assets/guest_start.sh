@@ -52,10 +52,12 @@ fi
 # down and every recursive pass of guest_prepare.sh over the staged
 # /data/media must never reach One UI's files. This namespace is rprivate, so
 # none of it is ever seen by One UI; all of it ends with the guest.
-SHARE_DIRS="DCIM Pictures Download Documents Movies Music"
+SHARE_DIRS=""
+[ "${ONEOS_SHARE_FILES:-0}" = 1 ] && SHARE_DIRS="DCIM Pictures Download Documents Movies Music"
+[ "${ONEOS_SHARED_FOLDER:-1}" = 1 ] && SHARE_DIRS="${SHARE_DIRS:+$SHARE_DIRS }OneOS_Shared"
 SHARE_HOLD=/dev/.oneos_share
 SHARE_HELD=""
-if [ "${ONEOS_SHARE_FILES:-0}" = 1 ]; then
+if [ -n "$SHARE_DIRS" ]; then
     # This namespace's copy of host /data still has the /data/media bridge on it; taken off here only
     # (rprivate: One UI and its daemons keep theirs), One UI's real storage is under it. A bind from a
     # mount of another namespace is refused (EINVAL: /proc/<pid>/cwd of a host process, 0.5.20 test).
@@ -1405,6 +1407,9 @@ if [ -n "$SHARE_HELD" ]; then
                 [ -L "$t" ] && { ok=0; break; }
                 mkdir -p "$t" && chown 1023:1023 "$t" 2>/dev/null
                 $BB mount --bind "$SHARE_HOLD/$d" "$t" || { ok=0; break; }
+                if [ "$d" = OneOS_Shared ]; then
+                    $BB mount -o remount,bind,nosuid,nodev,noexec "$t" "$t" 2>/dev/null || true
+                fi
             done
             [ $ok = 1 ] && done_="$done_ $d"
         done
@@ -4431,13 +4436,15 @@ restore_one() {
     why=""
     system_copy=0
     if [ -f "$d/system" ] && [ ! -L "$d/system" ]; then system_copy=1; fi
+    apk_only=0
+    if [ -f "$d/apk_only" ] && [ ! -L "$d/apk_only" ]; then apk_only=1; fi
     log "$pkg: starting (copy $stamp)"
     if ! install_app; then
         echo "$stamp $why" > "$d/failed"
         log "$pkg: NOT brought: $why"
         return 1
     fi
-    if [ "$system_copy" = 0 ]; then
+    if [ "$system_copy" = 0 ] && [ "$apk_only" = 0 ]; then
         uid=$(gpm root 20 list packages -U "$pkg" 2>/dev/null | sed -n "s/^package:$pkg uid:\([0-9][0-9]*\).*/\1/p" | head -n 1)
         is_dec "$uid" || uid=$(stat -c %u "$CE/$pkg" 2>/dev/null)
         if ! is_dec "$uid" || [ "$uid" -lt 10000 ]; then
@@ -4456,6 +4463,7 @@ restore_one() {
     rm -f "$d/failed"
     rm -rf "$d/apk" "$d/ce" "$d/de"
     if [ "$system_copy" = 1 ]; then log "$pkg: ready (installed as a regular app)"
+    elif [ "$apk_only" = 1 ]; then log "$pkg: ready (installed APK only; guest data kept clean)"
     elif [ $kept = 1 ]; then log "$pkg: ready (data restored; the newer version already here was kept; uid $uid, label $ctx)"
     else log "$pkg: ready (installed and data restored; uid $uid, label $ctx)"; fi
     return 0

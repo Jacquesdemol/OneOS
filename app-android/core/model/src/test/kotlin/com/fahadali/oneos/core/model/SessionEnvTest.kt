@@ -32,6 +32,7 @@ class SessionEnvTest {
             ONEOS_VERBOSE_BOOT=0
             ONEOS_FULL_LOGS=1
             ONEOS_SHARE_FILES=0
+            ONEOS_SHARED_FOLDER=1
             ONEOS_RETURN_MODE=inplace
 
             """.trimIndent(),
@@ -63,6 +64,7 @@ class SessionEnvTest {
             ONEOS_VERBOSE_BOOT=0
             ONEOS_FULL_LOGS=1
             ONEOS_SHARE_FILES=0
+            ONEOS_SHARED_FOLDER=1
             ONEOS_RETURN_MODE=inplace
 
             """.trimIndent(),
@@ -160,7 +162,7 @@ class SessionEnvTest {
         assertTrue(problems(good.removeSuffix("\n")).contains("must end with a newline"))
         assertTrue(problems(good.replace("\n", "\r\n")).isNotEmpty())
         assertTrue(problems("# comment\n$good").contains("line 1 is not KEY=VALUE"))
-        assertTrue(problems("$good\n").contains("line 22 is not KEY=VALUE"))
+        assertTrue(problems("$good\n").contains("line 23 is not KEY=VALUE"))
         assertTrue(problems(good.replace("ONEOS_APP=1", "export ONEOS_APP=1")).isNotEmpty())
         assertTrue(problems(good.replace("ONEOS_GUEST_FOLD=off", "ONEOS_GUEST_FOLD=\$(reboot)")).isNotEmpty())
         // A fold value in an S Ultra file: the profile decides the form.
@@ -213,10 +215,10 @@ class SessionEnvTest {
         // 0.5.06: LineageOS 24 too (its Google apps are One UI's, added by guest_google.sh; none from a payload).
         assertEquals(listOf(Images.FIND_N6, Images.FIND_X9U_IN_1105, Images.NOTHING_METROID, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.LINEAGE24, Images.ANDROID18_GSI), Images.ALL.filter { it.gmsHideable })
         assertEquals(
-            listOf("ONEOS_GUEST_HIDE_GMS", "ONEOS_HEAT_CAP", "ONEOS_GUEST_SEC_IMS", "ONEOS_GUEST_EDM_STUB", "ONEOS_VERBOSE_BOOT", "ONEOS_FULL_LOGS", "ONEOS_SHARE_FILES", "ONEOS_RETURN_MODE"),
-            SessionEnv.ALLOWED.keys.toList().takeLast(8),
+            listOf("ONEOS_GUEST_HIDE_GMS", "ONEOS_HEAT_CAP", "ONEOS_GUEST_SEC_IMS", "ONEOS_GUEST_EDM_STUB", "ONEOS_VERBOSE_BOOT", "ONEOS_FULL_LOGS", "ONEOS_SHARE_FILES", "ONEOS_SHARED_FOLDER", "ONEOS_RETURN_MODE"),
+            SessionEnv.ALLOWED.keys.toList().takeLast(9),
         )
-        assertEquals("ONEOS_SHARE_FILES", SessionEnv.ALLOWED.keys.toList().dropLast(1).last())
+        assertEquals("ONEOS_SHARED_FOLDER", SessionEnv.ALLOWED.keys.toList().dropLast(1).last())
         for (p in Profiles.BUILT_IN.filter { it.enabled }) {
             val text = SessionEnv.generate(p)
             assertTrue(p.id, text.lines().contains("${SessionEnv.SEC_IMS}=0"))
@@ -266,6 +268,18 @@ class SessionEnvTest {
             assertEquals(emptyList<String>(), SessionEnv.validate(text.replace("ONEOS_SHARE_FILES=0", "ONEOS_SHARE_FILES=1")))
             for (bad in listOf("2", "true", "", "1;reboot"))
                 assertTrue(SessionEnv.validate(text.replace("ONEOS_SHARE_FILES=0", "ONEOS_SHARE_FILES=$bad")).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun sharedFolderIsOnByDefaultAndStrictlyBoolean() {
+        for (profile in Profiles.BUILT_IN.filter { it.enabled }) {
+            val text = SessionEnv.generate(profile)
+            assertTrue(text.contains("ONEOS_SHARED_FOLDER=1\n"))
+            assertEquals(emptyList<String>(), SessionEnv.validate(text))
+            assertEquals(emptyList<String>(), SessionEnv.validate(text.replace("ONEOS_SHARED_FOLDER=1", "ONEOS_SHARED_FOLDER=0")))
+            for (bad in listOf("2", "true", "", "1;reboot"))
+                assertTrue(SessionEnv.validate(text.replace("ONEOS_SHARED_FOLDER=1", "ONEOS_SHARED_FOLDER=$bad")).isNotEmpty())
         }
     }
 

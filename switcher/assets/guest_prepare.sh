@@ -9652,6 +9652,18 @@ if [ "${ONEOS_BRING_LIVE_VIEW:-1}" = 1 ] && mkdir -p "$OUV" && chmod 700 "$OUV";
         fi
     done
 fi
+# Dedicated shared folder (/sdcard/OneOS_Shared): create on One UI's real /data/media/0 before
+# the /data/media bridge hides it, checking [ ! -L ] so a symlink can never redirect ownership.
+if [ "${ONEOS_SHARED_FOLDER:-1}" = 1 ] && [ -d /data/media/0 ] && [ ! -L /data/media/0 ]; then
+    if [ ! -L /data/media/0/OneOS_Shared ]; then
+        mkdir -p /data/media/0/OneOS_Shared 2>/dev/null || true
+        if [ -d /data/media/0/OneOS_Shared ] && [ ! -L /data/media/0/OneOS_Shared ]; then
+            chown 1023:1023 /data/media/0/OneOS_Shared 2>/dev/null || true
+            chmod 0770 /data/media/0/OneOS_Shared 2>/dev/null || true
+            chcon u:object_r:media_rw_data_file:s0 /data/media/0/OneOS_Shared 2>/dev/null || true
+        fi
+    fi
+fi
 for pair in $BRIDGES; do
     h=${pair%%:*}; s=${pair#*:}
     mkdir -p "$STAGE/data/$s" 2>/dev/null || true

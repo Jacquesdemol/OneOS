@@ -205,7 +205,7 @@ SET_OXYGENPAD="services_patched.jar oplus-services_patched.jar vold_patched serv
 SET_ORIGINOS="BBKLauncher2_patched.apk BBKLauncher2_patched.apk.src_sha256 OneOSFoldCutout.apk OneOSGuest.apk OneOSPhoneInjection.apk adservices_payload.img appsearch_payload.img art_payload.img bt_payload.img configinfrastructure_payload.img conscrypt_payload.img crashrecovery_payload.img extservices_payload.img framework-adapter_patched.jar framework-wifi_patched.jar framework_patched.jar gmssystem_payload.img guards.txt healthfitness_payload.img i18n_payload.img libandroid_servers_patched.so libbluetooth_jni_patched.so libcamera_client_patched.so libcomposer_ext_patched.so libinputflinger_patched.so libinputservice_patched.so libsensorservice_patched.so mediaprovider_payload.img ondevicepersonalization_payload.img oneos-apex-requires.txt oneos-telephony.jar oneos-telephony.sha256 oneos-vivo-features.txt permission_payload.img profiling_payload.img rkpd_payload.img runtime_payload.img sdkext_payload.img service.incremental_patched.so services_patched.jar surfaceflinger_patched telephony-common_patched.jar telephonycore_payload.img tethering_payload.img vivo-framework_patched.jar vivo-service-wifi-ex-impl_patched.jar vivo-service-wifi_patched.jar vivo-services_patched.jar vivo-telephony-common-platform-ex_patched.jar vold_patched wifi_payload.img"
 # Host /data trees of switcher/assets/bridges.sh (relative to /data).
 BRIDGE_HOSTS="app app-staging user user_de dalvik-cache misc/profiles data media misc/user misc_ce/0/sdksandbox misc_de/0/sdksandbox misc_ce/0/rollback misc_de/0/rollback resource-cache"
-ENV_KEYS="ONEOS_APP ONEOS_PROFILE ONEOS_SPLASH_COMPONENT ONEOS_WALLPAPER_PROBE ONEOS_RECORD ONEOS_LOGCAT ONEOS_GUEST_FORM ONEOS_GUEST_FOLD ONEOS_COVER_TSP ONEOS_GUEST_FOLD_CONTINUE ONEOS_GUEST_UNFOLD_PORTRAIT ONEOS_GUEST_COMPACT_WINDOW ONEOS_GUEST_WALLPAPER_GRID ONEOS_GUEST_HIDE_GMS ONEOS_HEAT_CAP ONEOS_GUEST_SEC_IMS ONEOS_GUEST_EDM_STUB ONEOS_VERBOSE_BOOT ONEOS_FULL_LOGS ONEOS_SHARE_FILES ONEOS_RETURN_MODE"
+ENV_KEYS="ONEOS_APP ONEOS_PROFILE ONEOS_SPLASH_COMPONENT ONEOS_WALLPAPER_PROBE ONEOS_RECORD ONEOS_LOGCAT ONEOS_GUEST_FORM ONEOS_GUEST_FOLD ONEOS_COVER_TSP ONEOS_GUEST_FOLD_CONTINUE ONEOS_GUEST_UNFOLD_PORTRAIT ONEOS_GUEST_COMPACT_WINDOW ONEOS_GUEST_WALLPAPER_GRID ONEOS_GUEST_HIDE_GMS ONEOS_HEAT_CAP ONEOS_GUEST_SEC_IMS ONEOS_GUEST_EDM_STUB ONEOS_VERBOSE_BOOT ONEOS_FULL_LOGS ONEOS_SHARE_FILES ONEOS_SHARED_FOLDER ONEOS_RETURN_MODE"
 # Images whose Google services a session may hide (ONEOS_GUEST_HIDE_GMS=1;
 # ImageRef.gmsHideable): the Find X9 Ultra IN build (again from 0.4.11) and
 # the Find N6 global build (0.4.38). The Pixel images have them too, but their
@@ -1421,6 +1421,8 @@ env_value() {
         ONEOS_FULL_LOGS) echo 1 ;;
         # 0.5.20: One UI's DCIM, Pictures, Download, Documents, Movies and Music shown in the guest, a launch's choice (Share my files); Prepare writes 0.
         ONEOS_SHARE_FILES) echo 0 ;;
+        # Dedicated /sdcard/OneOS_Shared folder between One UI and the guest, a launch's choice; Prepare writes 1.
+        ONEOS_SHARED_FOLDER) echo 1 ;;
         # 0.4.7: Back to One UI restarts One UI in place; a failed check reboots.
         ONEOS_RETURN_MODE) echo inplace ;;
         *) return 1 ;;
@@ -1442,7 +1444,7 @@ check_env() { # <file> <form> <profile> <image>
         case "$seen" in *" $key "*) refuse "session.env sets $key twice" ;; esac
         seen="$seen$key "
         want=$(env_value "$key" "$2" "$3") || refuse "session.env key $key is not allowed"
-        if [ "$key" = ONEOS_GUEST_SEC_IMS ] || [ "$key" = ONEOS_GUEST_EDM_STUB ] || [ "$key" = ONEOS_VERBOSE_BOOT ] || [ "$key" = ONEOS_FULL_LOGS ] || [ "$key" = ONEOS_SHARE_FILES ]; then
+        if [ "$key" = ONEOS_GUEST_SEC_IMS ] || [ "$key" = ONEOS_GUEST_EDM_STUB ] || [ "$key" = ONEOS_VERBOSE_BOOT ] || [ "$key" = ONEOS_FULL_LOGS ] || [ "$key" = ONEOS_SHARE_FILES ] || [ "$key" = ONEOS_SHARED_FOLDER ]; then
             case "$val" in 0|1) continue ;; *) refuse "session.env $key=$val is not 0 or 1" ;; esac
         fi
         if [ "$key" = ONEOS_GUEST_HIDE_GMS ] && [ "$val" = 1 ]; then
@@ -1453,8 +1455,9 @@ check_env() { # <file> <form> <profile> <image>
         [ "$val" = "$want" ] || refuse "session.env $key=$val (profile $3: $want)"
     done < "$f"
     for k in $ENV_KEYS; do
-        # A system prepared before 0.5.20 has no ONEOS_SHARE_FILES line: off; the launch adds it.
+        # A system prepared before 0.5.20 has no ONEOS_SHARE_FILES line; an older stage has no ONEOS_SHARED_FOLDER line: the launch adds them.
         [ "$k" = ONEOS_SHARE_FILES ] && continue
+        [ "$k" = ONEOS_SHARED_FOLDER ] && continue
         case "$seen" in *" $k "*) ;; *) refuse "session.env lacks $k" ;; esac
     done
 }
@@ -1882,8 +1885,8 @@ switch_verdict() {
 }
 
 do_launch() {
-    [ $# -ge 7 ] && [ $# -le 12 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [shareFiles [mediaChip [nowPlaying]]]]]"
-    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} sharefiles=${10:-0} mediachip=${11:-1} nowplaying=${12:-0}
+    [ $# -ge 7 ] && [ $# -le 13 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [shareFiles [mediaChip [nowPlaying [sharedFolder]]]]]]"
+    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} sharefiles=${10:-0} mediachip=${11:-1} nowplaying=${12:-0} sharedfolder=${13:-1}
     case "$mode" in session|dry) ;; *) usage "launch mode $mode" ;; esac
     is_dec "$code" || usage "launch versionCode $code"
     case "$sid" in *[!0-9a-f]*|'') usage "launch session id" ;; esac
@@ -1897,6 +1900,7 @@ do_launch() {
     case "$sharefiles" in 0|1) ;; *) usage "launch shareFiles $sharefiles" ;; esac
     case "$mediachip" in 0|1) ;; *) usage "launch mediaChip $mediachip" ;; esac
     case "$nowplaying" in 0|1) ;; *) usage "launch nowPlaying $nowplaying" ;; esac
+    case "$sharedfolder" in 0|1) ;; *) usage "launch sharedFolder $sharedfolder" ;; esac
     [ -n "$T" ] || [ "$(id -u)" = 0 ] || refuse "not root"
     step "checks"
     [ ! -e "$STAGE/.oneos_update" ] || refuse "the installed system update did not finish: retry the update"
@@ -1962,21 +1966,25 @@ do_launch() {
     # This launch's Google services choice (the Switch screen; Prepare wrote 0),
     # its Cool down when hot (Advanced; Prepare wrote 1), its Samsung IMS choice
     # and (0.4.32) its Knox edm stub choice (both Advanced; Prepare wrote 0), its
-    # Verbose boot (Prepare wrote 0), Full session logs (Prepare wrote 1) and
-    # (0.5.20) Share my files (Prepare wrote 0) choices: the eight lines of session.env a launch changes, after every check. The next
+    # Verbose boot (Prepare wrote 0), Full session logs (Prepare wrote 1),
+    # (0.5.20) Share my files (Prepare wrote 0) and dedicated OneOS_Shared folder
+    # (Prepare wrote 1) choices: the lines of session.env a launch changes, after every check. The next
     # launch writes its own. (Before the test root's stop, so the tests see it.)
     grep -q '^ONEOS_SHARE_FILES=' "$STAGE/session.env" || echo "ONEOS_SHARE_FILES=0" >> "$STAGE/session.env" || die "could not write session.env for this launch"
+    grep -q '^ONEOS_SHARED_FOLDER=' "$STAGE/session.env" || echo "ONEOS_SHARED_FOLDER=1" >> "$STAGE/session.env" || die "could not write session.env for this launch"
     sed -e "s/^ONEOS_GUEST_HIDE_GMS=.*/ONEOS_GUEST_HIDE_GMS=$gms/" -e "s/^ONEOS_HEAT_CAP=.*/ONEOS_HEAT_CAP=$heat/" \
         -e "s/^ONEOS_GUEST_SEC_IMS=.*/ONEOS_GUEST_SEC_IMS=$secims/" \
         -e "s/^ONEOS_VERBOSE_BOOT=.*/ONEOS_VERBOSE_BOOT=$verbose/" \
         -e "s/^ONEOS_FULL_LOGS=.*/ONEOS_FULL_LOGS=$fulllogs/" \
         -e "s/^ONEOS_SHARE_FILES=.*/ONEOS_SHARE_FILES=$sharefiles/" \
+        -e "s/^ONEOS_SHARED_FOLDER=.*/ONEOS_SHARED_FOLDER=$sharedfolder/" \
         -e "s/^ONEOS_GUEST_EDM_STUB=.*/ONEOS_GUEST_EDM_STUB=$edmstub/" "$STAGE/session.env" > "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_GUEST_HIDE_GMS=$gms" "$STAGE/session.env.tmp" && grep -q -x "ONEOS_HEAT_CAP=$heat" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_GUEST_SEC_IMS=$secims" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_VERBOSE_BOOT=$verbose" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_FULL_LOGS=$fulllogs" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_SHARE_FILES=$sharefiles" "$STAGE/session.env.tmp" &&
+        grep -q -x "ONEOS_SHARED_FOLDER=$sharedfolder" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_GUEST_EDM_STUB=$edmstub" "$STAGE/session.env.tmp" &&
         own "$STAGE/session.env.tmp" 0644 &&
         mv -f "$STAGE/session.env.tmp" "$STAGE/session.env" || die "could not write session.env for this launch"
@@ -2894,8 +2902,9 @@ bring_resolve_system_apk() {
     printf '%s\n' "$T$_path"
 }
 
-bring_one() { # <a name is_package accepted>
+bring_one() { # <a name is_package accepted> [apk_only: 0|1]
     pkg=$1
+    apk_only=${2:-0}
     BRING_WHY=""
     dst="$STAGE/data/oneos_bring/$pkg"
     system_record=""
@@ -2921,9 +2930,9 @@ bring_one() { # <a name is_package accepted>
     # own directory may contribute split APKs.
     set -- "$first"
     case "${apkdir##*/}" in app|priv-app) ;; *) set -- "$apkdir"/*.apk ;; esac
-    # Room for it, and 2 GiB left for One UI afterwards. A system app brings its APKs only: its data
-    # folders are not read, and the copies below skip them (BCE and BDE may still name the app before).
-    if [ "$system" = 1 ]; then
+    # Room for it, and 2 GiB left for One UI afterwards. A system app or an apk_only copy brings
+    # its APKs only: its data folders are not read, and the copies below skip them.
+    if [ "$system" = 1 ] || [ "$apk_only" = 1 ]; then
         kb=$(du -sk "$@" 2>/dev/null | awk '{total += $1} END {print total + 0}')
     else
         bring_sources
@@ -2945,6 +2954,8 @@ bring_one() { # <a name is_package accepted>
     date +%s > "$NEW/since" || die "could not write in ${NEW#$T}"
     if [ "$system" = 1 ]; then
         printf '' > "$NEW/system" && own "$NEW/system" 0600 || die "could not mark the system app copy"
+    elif [ "$apk_only" = 1 ]; then
+        printf '' > "$NEW/apk_only" && own "$NEW/apk_only" 0600 || die "could not mark the apk-only app copy"
     fi
     for apk in "$@"; do
         [ -f "$apk" ] && [ ! -L "$apk" ] || continue
@@ -2953,17 +2964,17 @@ bring_one() { # <a name is_package accepted>
         cat "$apk" > "$NEW/apk/$name" && own "$NEW/apk/$name" 0644 || die "could not copy $name of $pkg"
     done
     lost=0
-    if [ "$system" = 0 ] && [ -d "$BCE" ] && [ ! -L "$BCE" ]; then
+    if [ "$system" = 0 ] && [ "$apk_only" = 0 ] && [ -d "$BCE" ] && [ ! -L "$BCE" ]; then
         mkdir_mine "$NEW/ce" || die "could not make ${NEW#$T}/ce"
         for BFROM in "$BCE"/* "$BCE"/.[!.]* "$BCE"/..?*; do
             [ -e "$BFROM" ] || [ -L "$BFROM" ] || continue
             case "${BFROM##*/}" in cache|code_cache) continue ;; esac
             cp -a "$BFROM" "$NEW/ce/" 2>/dev/null || lost=$((lost + 1))
         done
-    elif [ "$system" = 0 ]; then
+    elif [ "$system" = 0 ] && [ "$apk_only" = 0 ]; then
         lost=$((lost + 1))
     fi
-    if [ "$system" = 0 ] && [ -d "$BDE" ] && [ ! -L "$BDE" ]; then
+    if [ "$system" = 0 ] && [ "$apk_only" = 0 ] && [ -d "$BDE" ] && [ ! -L "$BDE" ]; then
         mkdir_mine "$NEW/de" || die "could not make ${NEW#$T}/de"
         for BFROM in "$BDE"/* "$BDE"/.[!.]* "$BDE"/..?*; do
             [ -e "$BFROM" ] || [ -L "$BFROM" ] || continue
@@ -2999,10 +3010,14 @@ do_bring_collect() {
     [ "$(stat -c %s "$part")" = "$1" ] || { rm -f "$part"; refuse "the list arrived incomplete"; }
     # Every name first: a list that is not well formed changes nothing.
     list=""
+    apk_only_list=""
     while read -r pkg rest; do
         [ -n "$pkg" ] || continue
-        { is_package "$pkg" && [ -z "$rest" ]; } || { rm -f "$part"; refuse "the list names '$pkg'"; }
-        in_list "$pkg" "$list" || list="$list $pkg"
+        { is_package "$pkg" && { [ -z "$rest" ] || [ "$rest" = apk ]; }; } || { rm -f "$part"; refuse "the list names '$pkg'"; }
+        if ! in_list "$pkg" "$list"; then
+            list="$list $pkg"
+            [ "$rest" != apk ] || apk_only_list="$apk_only_list $pkg"
+        fi
     done < "$part"
     rm -f "$part"
     bring_dirs
@@ -3010,7 +3025,9 @@ do_bring_collect() {
     NEW="$STAGE/data/oneos_bring/.incoming"
     count=0
     for pkg in $list; do
-        if bring_one "$pkg"; then count=$((count + 1)); fi
+        ao=0
+        in_list "$pkg" "$apk_only_list" && ao=1
+        if bring_one "$pkg" "$ao"; then count=$((count + 1)); fi
     done
     bring_drop "$NEW" || true
     # Copies a bring-add moved aside during a session go now that the guest is down.
@@ -3036,7 +3053,12 @@ session_running() {
 # free because launch ends once it started the switch. A copy brought before is
 # moved aside inside the bring folder (bring_clearout) rather than deleted.
 do_bring_add() {
-    [ $# -eq 1 ] || usage "bring-add <package>"
+    apk_only=0
+    if [ $# -eq 2 ] && [ "$2" = --apk-only ]; then
+        apk_only=1
+    elif [ $# -ne 1 ]; then
+        usage "bring-add <package> [--apk-only]"
+    fi
     is_package "$1" || usage "bring-add '$1'"
     read_marker || refuse "no system is set up (prepare one first)"
     session_running || refuse "no session of this system is running: bring apps from inside the guest while it runs"
@@ -3051,7 +3073,7 @@ do_bring_add() {
     BRING_LIVE=1
     bring_dirs
     NEW="$STAGE/data/oneos_bring/.incoming"
-    bring_one "$1" || refuse "$1 was not brought: $BRING_WHY"
+    bring_one "$1" "$apk_only" || refuse "$1 was not brought: $BRING_WHY"
     bring_clearout "$NEW" || true
     say "@@OK bring-add 1"
 }
@@ -3246,9 +3268,13 @@ do_bring_status() {
             was=""
             if [ -f "$dst/stamp" ] && [ ! -L "$dst/stamp" ]; then was=$(sed -n 2p "$dst/stamp" 2>/dev/null); fi
             system=0
+            apk_only=0
             if [ -f "$dst/system" ] && [ ! -L "$dst/system" ]; then
                 system=1
                 now=$(bring_resolve_system_apk "$(system_apk_of "$pkg")")
+            elif [ -f "$dst/apk_only" ] && [ ! -L "$dst/apk_only" ]; then
+                apk_only=1
+                now=$(apk_of "$pkg")
             else
                 now=$(apk_of "$pkg")
                 bring_sources
@@ -3257,7 +3283,7 @@ do_bring_status() {
                 change=gone
             elif [ -n "$was" ] && [ "$now" != "$was" ]; then
                 change=app
-            elif [ "$system" = 1 ]; then
+            elif [ "$system" = 1 ] || [ "$apk_only" = 1 ]; then
                 [ "$now" -nt "$dst/stamp" ] && change=app
             elif [ ! -f "$dst/since" ] || [ -L "$dst/since" ]; then
                 change=data
@@ -3266,7 +3292,11 @@ do_bring_status() {
                 newer=$(find "$BCE" "$BDE" -newer "$ref" -type f 2>/dev/null | grep -v -e /cache/ -e /code_cache/ | head -n 1)
                 [ -z "$newer" ] || change=data
             fi
-            say "@@RESULT app $pkg $stamp $state $change"
+            if [ "$apk_only" = 1 ]; then
+                say "@@RESULT app $pkg $stamp $state $change apk"
+            else
+                say "@@RESULT app $pkg $stamp $state $change"
+            fi
             [ "$state" != failed ] || say "@@RESULT why $pkg ${why#* }"
             count=$((count + 1))
         done
