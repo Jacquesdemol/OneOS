@@ -306,8 +306,13 @@ data class StageStatus(
          */
         val LEFTOVER = Regex("""^(.*_patched.*|.*_payload\.img|.*\.apk|.*\.jar|.*\.so|.*\.sh|.*\.tar|Fold8AngleRelay\.dex|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_storaged|socket_exec|clean_apex_info_list\.xml|oneui_floating_add\.txt|oneos-.*)$""")
 
-        /** Written into the stage by the session itself (watchdog feeder, Bring apps watcher, guest_panel_fit.sh). */
-        val RUNTIME = setOf("oneos_wdog_feeder.sh", "bring_watch.sh", "guest_panel_fit.sh")
+        // 0.5.75 (e88pro, A26 Exynos, 12-14: "Update ColorOS 17" on every start, not only after app updates): five more
+        // scripts oneos_switch.sh writes into the stage at every switch (Exynos steady clocks, the WALT UX boost, ColorOS
+        // colour mode, Pixel 18 AOD fingerprint and AOD zone) stay after the return.
+        val RUNTIME = setOf(
+            "oneos_wdog_feeder.sh", "bring_watch.sh", "guest_panel_fit.sh",
+            "oneos_exynos_steady.sh", "oneos_uxboost.sh", "oneos_colormode.sh", "oneos_aodfp.sh", "oneos_aodzone.sh",
+        )
 
         /** The list's entry ids and their output files. */
         val OUTPUTS: Map<String, String> = linkedMapOf(

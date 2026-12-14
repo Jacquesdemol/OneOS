@@ -741,9 +741,14 @@ for c in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/bus
 done
 n=0
 while [ $n -lt 10 ] && grep -q " $STAGE_ROOT/" /proc/mounts; do
-    awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do
-        umnt -l "$m" || true
-    done
+    if [ $n -lt 2 ] && [ -n "$BB" ] && echo / | "$BB" xargs -n 1 true 2>/dev/null; then
+        # Batches of 64 on the first two passes (much faster than one process per mount); the later passes go one by one.
+        awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | "$BB" xargs -n 64 "$BB" umount -l 2>/dev/null || true
+    else
+        awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do
+            umnt -l "$m" || true
+        done
+    fi
     n=$((n + 1))
 done
 echo "Mounts left under $STAGE_ROOT: $(grep -c " $STAGE_ROOT/" /proc/mounts)"
@@ -1187,7 +1192,14 @@ while [ $ltry -lt 25 ]; do
     ltry=$((ltry + 1))
 done
 say "stage loop devices detached: $freed (remaining=$remain, retries=$ltry)"
-[ $remain -eq 0 ] || failsafe "stage loop devices still attached ($remain) after 5s drain"
+if [ $remain -ne 0 ]; then
+    for b in /sys/block/loop*; do
+        f=$("$BB" cat "$b/loop/backing_file" 2>/dev/null) || continue
+        case "$f" in "$S/"*) ;; *) continue ;; esac
+        say "  remaining stage loop ${b##*/}: backing=$f autoclear=$("$BB" cat "$b/loop/autoclear" 2>/dev/null) holders=$("$BB" ls "$b/holders" 2>/dev/null | "$BB" tr '\n' ',')"
+    done
+    failsafe "stage loop devices still attached ($remain) after 5s drain"
+fi
 
 # Gate A, part 1: One UI's APEX devices, without reading through any module's
 # filesystem and with busybox only (every dynamically linked program maps

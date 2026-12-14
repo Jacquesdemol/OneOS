@@ -596,7 +596,7 @@ A17_ON_A16=0
 A16_CAMERA=0
 rm -f "$STAGE/a16_camera_on" "$STAGE/coloros_mvp"
 if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
-   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$INFINITYX_A16_IMAGE" = 1 ] || [ "$COLOROS_A16_IMAGE" = 1 ]; } &&
+   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$INFINITYX_A16_IMAGE" = 1 ] || [ "$COLOROS_A16_IMAGE" = 1 ] || [ -f "$STAGE/uprobestats_payload.img" ]; } &&
    [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ]; then
     A17_ON_A16=1
     # 0.5.39: a set with framework_patched_oneui8.jar (patches/a16_camera.py: the same jar with One UI 8's
@@ -1337,21 +1337,29 @@ samcam_prepare() {
     SAMCAM_FF=/system/etc/floating_feature.xml
     rm -f "$SAMCAM_SRC/oneos-samcam-floating_feature.xml"
     ff_drop=""
-    for pair in ai_clear_zoom:libdtsr_wrapper_v1.camera.samsung.so; do
+    for pair in ai_clear_zoom:libdtsr_wrapper_v1.camera.samsung.so \
+                super_night.mpi:libAIQSolution_MPI.camera.samsung.so; do
         [ -e "/system/lib64/${pair#*:}" ] || [ -e "$SAMCAM_SRC/${pair#*:}" ] || ff_drop="$ff_drop ${pair%%:*}"
     done
-    if [ "${ONEOS_GUEST_SAMCAM_NODE_FILTER:-1}" = 1 ] && [ -n "$ff_drop" ] &&
+    # 0.5.51 (S22 Ultra Exynos One UI 8 e24e6495): One UI 8 lists image_codec.samsung.v1; the S26 Ultra camera
+    # expects v2 (libSwJpegEnhancement.arcsoft.v2.so? or v2 wrapper). Rename v1->v2 if present.
+    ff_ren=""
+    grep -q 'image_codec\.samsung\.v1' "$SAMCAM_FF" 2>/dev/null && ff_ren="image_codec.samsung.v1=image_codec.samsung.v2"
+    if [ "${ONEOS_GUEST_SAMCAM_NODE_FILTER:-1}" = 1 ] && [ -n "$ff_drop$ff_ren" ] &&
        grep -q '<SEC_FLOATING_FEATURE_CAMERA_CONFIG_VENDOR_LIB_INFO>' "$SAMCAM_FF" 2>/dev/null; then
-        if awk -v drop="$ff_drop" '
-            BEGIN { n = split(drop, d, " "); for (i = 1; i <= n; i++) if (d[i] != "") gone[d[i]] = 1 }
+        if awk -v drop="$ff_drop" -v ren="$ff_ren" '
+            BEGIN { n = split(drop, d, " "); for (i = 1; i <= n; i++) if (d[i] != "") gone[d[i]] = 1
+                    n = split(ren, r, " "); for (i = 1; i <= n; i++) { split(r[i], kv, "="); if (kv[1] != "") to[kv[1]] = kv[2] } }
             {
                 k = "<SEC_FLOATING_FEATURE_CAMERA_CONFIG_VENDOR_LIB_INFO>"
                 if ((s = index($0, k)) > 0 && (e = index($0, "</SEC_FLOATING_FEATURE_CAMERA_CONFIG_VENDOR_LIB_INFO>")) > s) {
                     v = substr($0, s + length(k), e - s - length(k)); m = split(v, a, ","); out = ""; cut = ""
                     for (i = 1; i <= m; i++) {
                         x = a[i]; gsub(/^[ \t]+|[ \t]+$/, "", x); f = x; sub(/\..*/, "", f)
+                        f2 = x; sub(/\.v[0-9]+$/, "", f2)
                         if (x == "") continue
-                        if (f in gone) { cut = cut (cut == "" ? "" : ",") x; continue }
+                        if ((f in gone) || (f2 in gone) || (x in gone)) { cut = cut (cut == "" ? "" : ",") x; continue }
+                        if (x in to) { cut = cut (cut == "" ? "" : ",") x "->" to[x]; x = to[x] }
                         out = out (out == "" ? "" : ",") x
                     }
                     print substr($0, 1, s + length(k) - 1) out substr($0, e)
@@ -1363,7 +1371,7 @@ samcam_prepare() {
            grep -q '</SecFloatingFeatureSet>' "$SAMCAM_SRC/oneos-samcam-floating_feature.xml" &&
            [ -s "$STAGE/samcam_ff_cut.txt" ]; then
             SAMCAM_FF="$SAMCAM_SRC/oneos-samcam-floating_feature.xml"
-            echo "Samsung Camera: node features without their library on this phone left out: $(cat "$STAGE/samcam_ff_cut.txt")"
+            echo "Samsung Camera: node features left out (no library on this phone) or renamed for this camera: $(cat "$STAGE/samcam_ff_cut.txt")"
         else
             rm -f "$SAMCAM_SRC/oneos-samcam-floating_feature.xml"
         fi
@@ -1573,6 +1581,7 @@ elif [ -d "$SAMCAM_SRC" ] && [ "${ONEOS_GUEST_SAMSUNG_CAMERA:-1}" = 1 ]; then
         SOV="$STAGE/system_ov"
         mkdir -p "$SOV"
         mount | grep -q " $SOV " || $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$SOV"
+        $BB mount --make-private "$SOV" 2>/dev/null || true
         rm -rf "$SOV/up" && mkdir -p "$SOV/up" && bio_features_into "$SOV/up"
         echo "Samsung Camera: overlay $(date +%T)"
         if samcam_mountpoints "$SOV/up" sys && guest_root_mountpoint "$SOV/up" &&
@@ -1654,6 +1663,7 @@ if [ "$BIO_FEATURES" = 1 ] && [ ! -e "$ROOTFS/system/etc/permissions/android.har
         if [ -L "$BFO" ]; then echo 'ERROR: biometric features overlay is a symlink'; exit 3; fi
         mkdir -p "$BFO"
         mount | grep -q " $BFO " || $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$BFO"
+        $BB mount --make-private "$BFO" 2>/dev/null || true
         if rm -rf "$BFO/up" && mkdir -p "$BFO/up" && bio_features_into "$BFO/up" &&
            $BB mount -t overlay overlay -o "ro,lowerdir=$BFO/up:$ROOTFS/system" "$ROOTFS/system"; then
             echo "Biometric features: fingerprint and face declared in a private /system layer"
@@ -1684,8 +1694,10 @@ NEED_VK=0
 NEED_SB=0
 SB_HIDE_EQ=0
 HSB_VER=""
-if [ "$TAB_S9_FE_HOST" = 1 ] && grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
-    if [ "${ONEOS_ONEUI_HOST_VKMANAGER:-1}" = 1 ] &&
+if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    # VaultKeeper stays Tab S9 FE only; the SoundBooster libraries below go to any One UI guest whose engine version
+    # differs from the host's (a One UI 9.5 guest on a One UI 8 phone; nafta121, pull request #451).
+    if [ "$TAB_S9_FE_HOST" = 1 ] && [ "${ONEOS_ONEUI_HOST_VKMANAGER:-1}" = 1 ] &&
        [ -f "$ROOTFS/system/lib64/libvkmanager.so" ] && [ -f /system/lib64/libvkmanager.so ] &&
        [ -f /system/lib64/vendor.samsung.hardware.security.vaultkeeper@2.0.so ] &&
        grep -q 'ISehVaultKeeper/default' "$ROOTFS/system/lib64/libvkmanager.so" 2>/dev/null &&
@@ -1714,7 +1726,7 @@ if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ]; then
     VKO="$STAGE/vk_lib64_ov"
     if [ ! -L "$VKO" ]; then
         mkdir -p "$VKO"
-        mount | grep -q " $VKO " || { $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$VKO" && $BB mount --make-private "$VKO" 2>/dev/null; }
+        mount | grep -q " $VKO " || { $BB mount -t tmpfs -o size=8m,mode=755 tmpfs "$VKO" && $BB mount --make-private "$VKO" 2>/dev/null; }
         if rm -rf "$VKO/up" && mkdir -p "$VKO/up" &&
            { [ "$NEED_VK" = 0 ] || cp /system/lib64/libvkmanager.so /system/lib64/vendor.samsung.hardware.security.vaultkeeper@2.0.so "$VKO/up/"; } &&
            { [ "$NEED_SB" = 0 ] || cp /system/lib64/libsamsungSoundbooster_plus_legacy.so "$HSB_VER" "$VKO/up/"; } &&
@@ -5373,8 +5385,13 @@ PANO
     <processor model_name="s5e8835" name_cn="三星 Exynos 1380 八核" name_en="Samsung Exynos 1380 Octa-core"/>
     <processor model_name="s5e8825" name_cn="三星 Exynos 1280 八核" name_en="Samsung Exynos 1280 Octa-core"/>
     <processor model_name="s5e9925" name_cn="三星 Exynos 2200 八核" name_en="Samsung Exynos 2200 Octa-core"/>
-</settings_device_processor_config>
 EXCPU
+                grep -q 'model_name="SM8450"' "$PCFG" || echo '    <processor model_name="SM8450" name_cn="骁龙 8 Gen 1 移动平台" name_en="Qualcomm Snapdragon 8 Gen 1"/>'
+                grep -q 'model_name="SM8475"' "$PCFG" || echo '    <processor model_name="SM8475" name_cn="骁龙 8+ Gen 1 移动平台" name_en="Qualcomm Snapdragon 8+ Gen 1"/>'
+                grep -q 'model_name="SM8550"' "$PCFG" || echo '    <processor model_name="SM8550" name_cn="骁龙 8 Gen 2 移动平台" name_en="Qualcomm Snapdragon 8 Gen 2"/>'
+                grep -q 'model_name="SM8650"' "$PCFG" || echo '    <processor model_name="SM8650" name_cn="骁龙 8 Gen 3 移动平台" name_en="Qualcomm Snapdragon 8 Gen 3"/>'
+                grep -q 'model_name="SM8750"' "$PCFG" || echo '    <processor model_name="SM8750" name_cn="骁龙 8 至尊版移动平台" name_en="Qualcomm Snapdragon 8 Elite"/>'
+                echo '</settings_device_processor_config>'
             } > "$STAGE/oneos_config_processor.xml" &&
                 chmod 644 "$STAGE/oneos_config_processor.xml" &&
                 { $BB chcon u:object_r:system_file:s0 "$STAGE/oneos_config_processor.xml" 2>/dev/null || true; } &&
@@ -8709,7 +8726,12 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
             esac
             rm -rf "${d:?}" && old=$((old + 1))
         elif [ "$recs" -gt 0 ]; then
-            rm -rf "${d:?}" && pre=$((pre + 1))
+            # Preserve unregistered preload folders for recovery outside the scan path.
+            [ "$p" = "$STAGE/data/app" ] || continue
+            saved="$STAGE/app-quarantine"
+            [ ! -L "$saved" ] && mkdir -p -m 700 "$saved" || continue
+            [ ! -e "$saved/$n" ] && [ ! -L "$saved/$n" ] || continue
+            mv "$d" "$saved/$n" && pre=$((pre + 1))
         else
             continue
         fi
@@ -8718,7 +8740,7 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
     rm -f "$CPS"
     [ -z "$gone" ] || echo "Uninstalled apps' code folders removed:$gone"
     [ "$old" = 0 ] || echo "Code folders of older versions of installed apps removed: $old"
-    [ "$pre" = 0 ] || echo "Copies of preinstalled apps that no package uses removed: $pre"
+    [ "$pre" = 0 ] || echo "Unused preload folders moved to app-quarantine: $pre"
     [ "$stg" = 0 ] || echo "Install staging folders older than three days removed: $stg"
 fi
 
@@ -13519,9 +13541,9 @@ debloat_real_dirs() { # <folder>: every part of $ROOTFS<folder> is a folder, non
     return 0
 }
 DB_PKGS=''
+DB_N=0; DB_LISTED=0; DB_ABSENT=0
 if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_DEBLOAT:-1}" = 1 ]; then
     DB_TAB=$(printf '\t')
-    DB_N=0; DB_LISTED=0; DB_ABSENT=0
     while IFS="$DB_TAB" read -r db_pkg db_path || [ -n "$db_pkg" ]; do
         [ -n "$db_pkg" ] || continue
         DB_LISTED=$((DB_LISTED + 1))
@@ -13551,6 +13573,32 @@ if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_
     done < "$STAGE/debloat.list"
     echo "Debloat: hid $DB_N app folders ($(echo $DB_PKGS | wc -w) apps) of $DB_LISTED listed; $DB_ABSENT not in this image"
     [ -z "$DB_PKGS" ] || echo "Debloat: hidden:$DB_PKGS"
+fi
+# ColorOS's com.oplus.apprecover (the MDSService app in /my_stock) restores system apps the user
+# uninstalled. Keep its image folder hidden for every ColorOS session, including soft restarts, so its
+# recovery service cannot put those apps back. This path is present only in the supported ColorOS images.
+# Preserve the user's existing debloat behavior and data/app update handling by recording the package in
+# DB_PKGS, the same list used for other hidden apps below.
+DB_RECOVER="$ROOTFS/my_stock/priv-app/MDSService"
+if [ -d "$DB_RECOVER" ] && [ ! -L "$DB_RECOVER" ] && debloat_real_dirs /my_stock/priv-app/MDSService; then
+    DB_APKS=$($BB find "$DB_RECOVER" -maxdepth 2 -name '*.apk' -type f 2>/dev/null | wc -l)
+    if [ "$DB_APKS" -ge 1 ] && [ "$DB_APKS" -le 4 ]; then
+        if awk -v m="$DB_RECOVER" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo; then
+            DB_RECOVER_HIDDEN=1
+        elif $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$DB_RECOVER"; then
+            DB_RECOVER_HIDDEN=1
+            DB_N=$((DB_N + 1))
+            echo "Debloat: hid ColorOS app recovery service (com.oplus.apprecover)"
+        else
+            DB_RECOVER_HIDDEN=0
+            echo "Debloat: could not hide ColorOS app recovery service (com.oplus.apprecover)"
+        fi
+        if [ "$DB_RECOVER_HIDDEN" = 1 ]; then
+            case " $DB_PKGS " in *" com.oplus.apprecover "*) ;; *) DB_PKGS="$DB_PKGS com.oplus.apprecover" ;; esac
+        fi
+    else
+        echo "Debloat: ColorOS app recovery folder holds $DB_APKS APKs, left visible"
+    fi
 fi
 # 0.5.69 (Tab A9 Wi-Fi, One UI 9.5, report 2d8ae3a4): an app updated from a store keeps its newer copy in
 # data/app (~~<random>/<package>-<random>), which the system folder's hiding above leaves installed: Interpreter's

@@ -2092,6 +2092,9 @@ ro.miui.backdrop_sampling_enabled=true"
                     *) ocpu=s5e9945 ;;
                 esac ;;
             s5e9955|s5e9965|s5e9925|s5e8855|s5e8845|s5e8835|s5e8825) ocpu="$soc" ;;
+            # Snapdragon Galaxies (nafta121, pull request #452, S22 = SM8450): About device and libaiboost read it.
+            SM8450|SM8475|SM8550|SM8650|SM8750|SM8350|SM7475|SM7550|SM7635) ocpu="$soc" ;;
+            sm8450|sm8475|sm8550|sm8650|sm8750|sm8350|sm7475|sm7550|sm7635) ocpu=$(printf '%s' "$soc" | tr 'a-z' 'A-Z') ;;
         esac
         if [ -n "$ocpu" ]; then
             key=ro.product.oplus.cpuinfo
@@ -2515,7 +2518,7 @@ ro.miui.backdrop_sampling_enabled=true"
         a17_coloros=1
     fi
     if [ "$a17_host" = 36 ] && [ "$a17_guest" = 37 ] &&
-       { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$a17_infx" = 1 ] || [ "$a17_coloros" = 1 ]; }; then
+       { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$a17_infx" = 1 ] || [ "$a17_coloros" = 1 ] || [ -f "$STAGE/uprobestats_payload.img" ]; }; then
         for key in ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release \
                    ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename; do
             [ "$key" = ro.build.version.sdk_full ] && case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac && continue
