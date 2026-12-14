@@ -191,7 +191,6 @@ object PackageSets {
     const val ID_PIXEL18_A16 = "pixel18-a16"
     const val ID_LINEAGE_A16 = "lineage-a16"
     const val ID_PIXELOS_A16 = "pixelos-a16"
-    const val ID_INFINITYX_A16 = "infinityx-a16"
 
     /** Never mounted (guest_prepare.sh only keeps the host module); left out of every set. */
     const val TETHERING = "tethering_payload.img"

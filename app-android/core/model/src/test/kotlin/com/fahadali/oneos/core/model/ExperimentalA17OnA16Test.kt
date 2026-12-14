@@ -84,7 +84,6 @@ class ExperimentalA17OnA16Test {
         assertEquals(
             stable.id,
             stable.choices + ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = true) +
-                ImageChoice(Images.ID_INFINITYX, PackageSets.ID_INFINITYX_A16, tested = false) +
                 expectedColorOs,
             test.choices,
         )
@@ -122,7 +121,6 @@ class ExperimentalA17OnA16Test {
         val p = cos.first { it.id == Profiles.S_ULTRA_8450.id }
         val choice = p.choice(Images.ID_FIND_X9U_IN_1105)!!
         assertEquals(PackageSets.ID_COLOROS17_A16, choice.packageSetId)
-        assertEquals(PackageSets.ID_INFINITYX_A16, p.choice(Images.ID_INFINITYX)?.packageSetId)
         // Only the S22 series / Snapdragon bar One UI 8 phones take coloros17-a16.
         assertNull(cos.first { it.id == Profiles.A35.id }.choice(Images.ID_FIND_X9U_IN_1105)?.takeIf { it.packageSetId == PackageSets.ID_COLOROS17_A16 || it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 })
         val image = Images.byId(Images.ID_FIND_X9U_IN_1105)

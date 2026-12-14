@@ -75,9 +75,9 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A55 5G (SM-A556, s5e8845), not tested yet
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945)
-  - Galaxy S22 (Snapdragon) (SM-S901, SM8450)
+  - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
   - Galaxy M55s (SM-M558, SM7450), not tested yet
-  - Galaxy S22 Ultra (au) (SCG14, SM8450)
+  - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550), not tested yet
   - Galaxy S22 (Exynos) (SM-S901, s5e9925)
@@ -178,7 +178,6 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy Z Flip8 (SM-F776, s5e9965), not tested yet
   - Galaxy A36 (SM-A366, SM6475), not tested yet
   - Galaxy Z Fold5 (SM-F946, SM8550), not tested yet
-  - Galaxy Z Fold4 (SM-F936, SM8475), not tested yet
   - Galaxy S23 Ultra (SM-S918, SM8550), not tested yet
   - Galaxy Z Flip6 (SM-F741, SM8650), not tested yet
   - Galaxy S24 (Exynos) (SM-S921, s5e9945), not tested yet
@@ -222,7 +221,6 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
-  - Galaxy A15 5G (SM-A156, MT6835), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet

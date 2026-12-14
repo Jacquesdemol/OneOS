@@ -599,10 +599,12 @@ def test_a16_infinityx_heat_and_stability() -> None:
     assert "if [ -f \"$STAGE/a16_camera_on\" ]; then" in gprops
 
     # Sync'd hashes & Google Drive share wiring
-    sha_val = (ROOT / "packages/infinityx-a16/guards.txt").read_text()
-    assert "a16_adbd_wifi_legacy.py" in sha_val
-    assert (ROOT / "app-android/packages/infinityx-a16.guards.txt").read_text() == sha_val
+    sha_val = (ROOT / "app-android/packages/infinityx-a16.guards.txt").read_text()
+    assert "camera_aux_id_filter.py" in sha_val
+    infx_sha = (ROOT / "app-android/packages/infinityx-a16.sha256").read_text()
+    assert "SystemUI_glyph.apk" in infx_sha and "framework_patched_oneui85.jar" in infx_sha
     assert (ROOT / "app-android/core/model/src/test/resources/packages/infinityx-a16.guards.txt").read_text() == sha_val
+    assert (ROOT / "app-android/core/model/src/test/resources/packages/infinityx-a16.sha256").read_text() == infx_sha
 
     findings_kt = (ROOT / "app-android/app/src/main/kotlin/com/fahadali/oneos/ui/FindingsActivity.kt").read_text()
     assert "shareToDrive" in findings_kt
