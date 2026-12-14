@@ -4,6 +4,11 @@
 # which the pinned SESL Material (1.14.0+1.0.47-sesl9) does not ship.
 -dontwarn com.google.android.material.appbar.SeslImmersiveScrollBehavior
 
+# One UI Design's optional QR/barcode scanner (dev.oneuiproject.oneui.qr.**) is unused
+# and its ML Kit / GMS dependencies are excluded in app/build.gradle.kts.
+-dontwarn com.google.android.gms.tasks.**
+-dontwarn com.google.mlkit.**
+
 # smali-dexlib2 (used read-only by :core:safety HostInstalldTable) pulls optional
 # Guava/JSR-305/errorprone annotations not shipped on Android runtime.
 -dontwarn com.google.common.**
