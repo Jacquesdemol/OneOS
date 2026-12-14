@@ -572,6 +572,64 @@ class Coloros5gNrPatchTests(unittest.TestCase):
         self.assertIn("HOST_5G=0", sw)
         self.assertIn("if [ $GUEST_OPLUS = 1 ] && [ $HOST_5G = 1 ]; then", sw)
         self.assertIn("settings put global oplus_customize_5g_test_version 1", sw)
+        self.assertIn("if [ $GUEST_MIUI = 1 ] && [ $HOST_5G = 1 ] && [ ! -d $STAGE/data/oneos_hyperos_5g_default ]; then", sw)
+        self.assertIn("settings put global fiveg_user_enable 1", sw)
+        self.assertIn("settings put global dual_nr_enabled 1", sw)
+
+        # Verify RO tmpfs staging for oneos-telephony.jar on no-overlayfs 5.10 kernels.
+        self.assertIn('OTRO="$STAGE/oneos_telephony_ro"', gp)
+        self.assertIn('$BB mount -o remount,ro "$OTRO"', gp)
+
+        # Verify HyperOS (hyper-hk, hyper-f8u, hyper-hk-a16) & A16 sets are pinned symmetrically.
+        for src_pin, exp_pin in (
+            ("5c6ab0096ec94cdbb20c40aec9b3fef91dd7c26e81537db7f8e540294656285c",
+             "e136070c63e1c9a85ca27cea4778cd412947d133e5bef97d71c5570c438db664"),  # hyper-f8u
+            ("728899fa4aad11e3bae3b268ed0ef123ec2d70d6b123b39ee0659c7d7cb5de18",
+             "4acc6bddf4259a87e853a1e7dd74fe0e732039cca43790089c7719b4a2f023ea"),  # hyper-hk
+            ("d71dc4c89aa28aacfa86283659fbdc63871c0e345032cd3a33b56176aaf5a519",
+             "461e6631050b7ac8e2b47d4f9574735b4c2070870654f9f6f16a7ebc0c7a9f03"),  # hyper-hk-a16
+            ("839e9edcb488f58cb3d49f5b22848c230de87acbc4b225517733316c15c1b84d",
+             "4572befff782e728457896e7812117490304caf981537138bdd1e8d686a66e10"),  # x9u-in-1105-a16
+            ("d4bc56114503349fb5784e401446b2fae4d5aebadbe723e202aa618104758a84",
+             "956bd329cd05f21b84e773460cc632d1a311ebdda0464d7b8a2d29e1f9e97db2"),  # coloros17-a16
+            ("cce5ff4fce705b85c79ee162937d7d1544d13b253220c690e71c0e5a6379d0e2",
+             "9c57f646ac4498b548a93c228a169afabb8c7694b0fdd1e24d507adf0530aa46"),  # infinityx-a16
+            ("9c40a2e7c389fab0e8efa982bbaada6066bc40044c5899584e25cfc300a49d34",
+             "8bf276142aa60eeabb9458032e3c63f864e8d51ee07347bc4e50f9931d48304e"),  # lineage-a16
+            ("0bcd46d9fb1f25f48f48c0827bcb1ebbedf94e1f05883e884e8b511d95594542",
+             "727539ee87a2a59f6706c838780cef0f5c614daed8dbd98470a55fa36eee2539"),  # pixelos-a16
+        ):
+            self.assertIn(f"{src_pin}) echo {exp_pin} ;;", gp)
+            self.assertIn(f"        {src_pin})\n", gp)
+            self.assertIn(f"            expected={exp_pin}\n", gp)
+
+        # Verify guest_props.sh sets non-QTI ModemProvider=samsung (avoids IS_XRING) and seeds default_network on 5G hosts.
+        gprops = (ROOT / "switcher" / "assets" / "guest_props.sh").read_text(encoding="utf-8")
+        self.assertIn("ro.vendor.radio.modem.provider=qcom", gprops)
+        self.assertIn("ro.vendor.radio.modem.provider=samsung", gprops)
+        self.assertIn("ro.telephony.default_network=26,26", gprops)
+
+        # Verify actual coloros17-a16 telephony-common_patched.jar patches deterministically under POSIX sh.
+        local_cos_tc = ROOT / "packages" / "coloros17-a16" / "telephony-common_patched.jar"
+        sh_exe = find_posix_sh()
+        if local_cos_tc.is_file() and sh_exe:
+            tc_block = gp[
+                gp.index("coloros_telephony_nr_expected()"):
+                gp.index("# libcamera_client_patched.so")
+            ]
+            with tempfile.TemporaryDirectory() as td:
+                out_jar = Path(td) / "out.jar"
+                src_sha = hashlib.sha256(local_cos_tc.read_bytes()).hexdigest()
+                cmd_sh = (
+                    "BB=''\n" + tc_block.split("[ -n \"${HOST_5G:-}\" ]", 1)[0] +
+                    f'expected=$(coloros_telephony_nr_expected "{src_sha}")\n'
+                    f'coloros_telephony_nr_patch "{local_cos_tc.as_posix()}" "{out_jar.as_posix()}"\n'
+                )
+                subprocess.run([sh_exe, "-e", "-s"], input=cmd_sh, text=True, check=True, capture_output=True)
+                self.assertEqual(
+                    "956bd329cd05f21b84e773460cc632d1a311ebdda0464d7b8a2d29e1f9e97db2",
+                    hashlib.sha256(out_jar.read_bytes()).hexdigest(),
+                )
 
     def test_guest_prepare_non_pinned_or_non_5g_fallback_under_posix_sh(self):
         sh_exe = find_posix_sh()

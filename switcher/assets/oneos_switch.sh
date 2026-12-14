@@ -6001,6 +6001,21 @@ while true; do
                 fi
                 mkdir $STAGE/data/oneos_doze_charge_default 2>/dev/null
             fi
+            # HyperOS MiuiNetworkControllerImpl.hideNrForServiceState strips NR from ServiceState when fiveg_user_enable
+            # or dual_nr_enabled is 0 in Settings.Global. Seed 1 once per stage on 5G hosts without overriding later toggles.
+            if [ $GUEST_MIUI = 1 ] && [ $HOST_5G = 1 ] && [ ! -d $STAGE/data/oneos_hyperos_5g_default ]; then
+                FGV=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get global fiveg_user_enable 2>/dev/null)
+                DNGV=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get global dual_nr_enabled 2>/dev/null)
+                if [ \"\$FGV\" != 1 ] &&
+                   timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global fiveg_user_enable 1 >/dev/null 2>&1; then
+                    echo \"[UI Activator] HyperOS 5G (fiveg_user_enable \${FGV:-unset}) enabled once\"
+                fi
+                if [ \"\$DNGV\" != 1 ] &&
+                   timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global dual_nr_enabled 1 >/dev/null 2>&1; then
+                    :
+                fi
+                mkdir $STAGE/data/oneos_hyperos_5g_default 2>/dev/null
+            fi
             # 0.5.69 (LineageOS 24 built for the OnePlus 15, S23 Ultra user, 12-11): its Settings has
             # config_show_smooth_display false and the device overlay that would set it is not on a Galaxy, so both
             # Display's Smooth display and Developer options' Force peak refresh rate were hidden (the screen still

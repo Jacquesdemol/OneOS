@@ -1471,18 +1471,32 @@ ro.miui.backdrop_sampling_enabled=true"
     # "xring" VendorRIL.setupDataCall goes to Xiaomi's radio extension
     # (RadioInterfaceManager, setupDataCallEx), which Samsung's vendor never
     # registers: run 10 "onSetupDataCallComplete. resultCode = 4", cause
-    # RADIO_NOT_AVAILABLE, no mobile data. With "qcom" (the Snapdragon modem
-    # it is) every data call takes RIL's own IRadioData path. One UI's vendor
-    # does not define the name.
+    # RADIO_NOT_AVAILABLE, no mobile data. With "qcom" (Snapdragon) every data
+    # call takes RIL's own IRadioData path; on Exynos/MediaTek hosts "samsung"
+    # keeps IS_QCOM, IS_MTK and IS_XRING all false so standard IRadio paths
+    # run instead of Xiaomi XRING/MTK extensions. One UI's vendor leaves it unset.
     if { [ -f "$ROOTFS/system/system_ext/framework/xiaomi-opt-telephony.jar" ] || [ -f "$ROOTFS/system_ext/framework/xiaomi-opt-telephony.jar" ]; } &&
         ! grep -qxF ro.vendor.radio.modem.provider "$HOST"; then
+        sed -i '/^ro\.vendor\.radio\.modem\.provider=/d' "$NEW"
         if [ "$(getprop ro.soc.manufacturer)" = QTI ]; then
-            sed -i '/^ro\.vendor\.radio\.modem\.provider=/d' "$NEW"
             echo "ro.vendor.radio.modem.provider=qcom" >> "$NEW"
             echo "guest_props: ro.vendor.radio.modem.provider=qcom for the session (HyperOS data calls through IRadioData, not Xiaomi's XRING extension)"
         else
-            echo "guest_props: ro.vendor.radio.modem.provider left unset: $(getprop ro.soc.manufacturer) is not a Qualcomm SoC"
+            echo "ro.vendor.radio.modem.provider=samsung" >> "$NEW"
+            echo "guest_props: ro.vendor.radio.modem.provider=samsung for the session ($(getprop ro.soc.manufacturer) host; prevents HyperOS XRING/MTK RIL paths)"
         fi
+    fi
+    # 5G default network mode fallback (HyperOS DefaultSimManager / RILConstants.PREFERRED_NETWORK_MODE):
+    # if a 5G cellular host does not expose ro.telephony.default_network and the guest props lack an NR mode,
+    # AOSP/MIUI defaults to LTE-only (9). Seed 26,26 only when absent on host and non-NR in NEW.
+    if [ "${ONEOS_GUEST_5G:-1}" = 1 ] &&
+       { [ "$(getprop ril.5g_rf 2>/dev/null)" = 1 ] || [ "$(getprop ril.enabled_5g_rf 2>/dev/null)" = 1 ]; } &&
+       [ "$(getprop ro.radio.noril)" != yes ] && [ "$(getprop ro.radio.noril)" != true ] && [ "$(getprop ro.carrier)" != wifi-only ] &&
+       ! grep -qxF ro.telephony.default_network "$HOST" &&
+       ! grep -qE '^ro\.telephony\.default_network=(2[67]|3[0-3])(,|$)' "$NEW"; then
+        sed -i '/^ro\.telephony\.default_network=/d' "$NEW"
+        echo "ro.telephony.default_network=26,26" >> "$NEW"
+        echo "guest_props: ro.telephony.default_network=26,26 for the session (5G host; unset on host and guest lacked NR)"
     fi
     # HyperOS's XRING helpers fail on every frame and log each time: libxqos
     # ("XQos: Failed to open /dev/xr_fbt" and "Failed to initialize", 300,000
@@ -2573,6 +2587,30 @@ ro.miui.backdrop_sampling_enabled=true"
         else
             echo "!!! guest_props: no $key on this phone and no base density read; One UI 9.5 will run at 213 dpi"
         fi
+    fi
+    # 0.5.57: Evolution X's About > Model card (owner, A36: show the Samsung device, not the Redmi). Settings' ModelCard
+    # shows ro.product.marketname (else the model number) and the maintainer/picture of ro.evolution.device, which
+    # Lineage/Evolution build into /product. The phone's marketing name from oneos_devices.tsv (Settings checks
+    # ro.product.marketname -> Build.MODEL) and its own codename, for the session; the maintainer and picture are the
+    # UI activator's. ONEOS_GUEST_MODEL_CARD=0: off.
+    if [ "${ONEOS_GUEST_MODEL_CARD:-1}" = 1 ] &&
+       grep -qs '^ro.evolution.version=' "$ROOTFS/product/etc/build.prop" "$ROOTFS/system/product/etc/build.prop"; then
+        mn=$(getprop ro.product.model | tr 'A-Z' 'a-z' | sed 's/^sm-//; s/-//g')
+        dname=$(awk -F'\t' -v m="$mn" '$1 != "" && index(m, $1) == 1 && length($1) > l { l = length($1); r = $2 } END { print r }' \
+            "$STAGE/oneos_devices.tsv" 2>/dev/null | tr -cd 'A-Za-z0-9 +/().-')
+        for kv in "ro.product.marketname=$dname" "ro.evolution.device=$(getprop ro.product.device | tr -cd 'A-Za-z0-9_-')"; do
+            key=${kv%%=*}; val=${kv#*=}
+            [ -n "$val" ] || continue
+            h=$(getprop "$key")
+            [ "$h" != "$val" ] || continue
+            if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key=$h" >> "$OVR"
+            elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key" >> "$ADDED"
+            fi
+            "$RP" -n "$key" "$val" 2>/dev/null
+        done
+        echo "guest_props: Evolution X Model card: ${dname:-no market name for $mn}, codename $(getprop ro.evolution.device)"
     fi
     # The platform's minor SDK version (Build.VERSION.SDK_INT_FULL, read from
     # ro.build.version.sdk_full). One UI 8.5 says 36.1 (A07/A15/A17 probes,

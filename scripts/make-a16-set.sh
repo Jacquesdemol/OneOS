@@ -281,6 +281,9 @@ put guards.txt "$WORK/guards.txt"
 
 # Every OneOS helper call reaches a method its jar defines.
 python3 -I "$ROOT/scripts/check-oneos-refs.py" "$BT/dexdump" "$OUT"/*_patched*.jar
+if [ -f "$OUT/telephony-common_patched.jar" ]; then
+    echo "NR pin reminder: ensure $(sha256sum "$OUT/telephony-common_patched.jar" | cut -d' ' -f1) is pinned via scripts/coloros-telephony-nr-patch.py --telephony-common-pins"
+fi
 echo "== $OUT"
 (cd "$OUT" && for f in *; do printf '%s  %s  %s\n' "$(sha256sum "$f" | cut -c1-64)" "$(stat -c %s "$f")" "$f"; done)
 echo "total bytes: $(stat -c %s "$OUT"/* | awk '{ t += $1 } END { print t }')"
