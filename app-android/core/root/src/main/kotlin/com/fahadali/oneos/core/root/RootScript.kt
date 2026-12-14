@@ -267,7 +267,7 @@ object RootScript {
                 arg(3, DEC, "a versionCode")
             }
             Verb.LAUNCH -> {
-                if (args.size !in 7..12) need(12)
+                if (args.size !in 7..13) need(13)
                 args.getOrNull(0)?.let { if (it != "session" && it != "dry") p += "launch: mode '$it'" }
                 arg(1, DEC, "a versionCode")
                 arg(2, HEX16, "a session id")
@@ -280,6 +280,7 @@ object RootScript {
                 args.getOrNull(9)?.let { if (it != "0" && it != "1") p += "launch: share my files is not 0 or 1" }
                 args.getOrNull(10)?.let { if (it != "0" && it != "1") p += "launch: media chip is not 0 or 1" }
                 args.getOrNull(11)?.let { if (it != "0" && it != "1") p += "launch: Now Playing is not 0 or 1" }
+                args.getOrNull(12)?.let { if (it != "0" && it != "1") p += "launch: shared folder is not 0 or 1" }
             }
             Verb.RECOVER, Verb.OLD_LIST, Verb.REMOVE, Verb.REMOVE_SYSTEM, Verb.RESET_DATA, Verb.BRING_CLEAR, Verb.BRING_STATUS, Verb.GUEST_FP_CLEAR -> need(0)
             Verb.BRING_COLLECT, Verb.BRING_CATALOG, Verb.DEBLOAT -> {

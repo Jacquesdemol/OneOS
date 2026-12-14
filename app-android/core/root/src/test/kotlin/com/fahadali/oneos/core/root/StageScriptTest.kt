@@ -1780,7 +1780,7 @@ class StageScriptTest {
         val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
         val verb = RootScript.Verb.LAUNCH
         assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
-        assertTrue(RootScript.problems(verb, launch + "1" + "0").isNotEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0" + "0").isNotEmpty())
         assertTrue(RootScript.problems(verb, launch + "1").isEmpty())
         refused(fr.run(verb, *(launch + "1").toTypedArray()), "the Now Playing option is unavailable")
         refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")
@@ -2362,6 +2362,10 @@ class StageScriptTest {
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "2")).isNotEmpty())
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("dry", "4", "0123456789abcdef", "1", "0", "0", "0")))
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "1", "1")))
+        assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "1")))
+        assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "0")))
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "2")).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "1", "0")).isNotEmpty())
         assertTrue(RootScript.problems(RootScript.Verb.RECOVER, listOf("x")).isNotEmpty())
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.KEEP_RAW, listOf("10385141760", "a".repeat(64))))
         // Rendered, the arguments are one plain `set --` line.
