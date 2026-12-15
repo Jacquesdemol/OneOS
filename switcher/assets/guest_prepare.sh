@@ -3651,7 +3651,7 @@ apm_a2dp() {
         0) apm_mod=0 ;;
         1) apm_mod=1 ;;
         *) apm_mod=1
-           if [ "$(getprop ro.soc.manufacturer)" = QTI ] && [ "$(getprop ro.soc.model)" != SM8550 ]; then apm_mod=0; fi
+           if [ "$(getprop ro.soc.manufacturer)" = QTI ] && [ "$(getprop ro.soc.model)" != SM8550 ] && [ "$(getprop ro.soc.model)" != SM8450 ]; then apm_mod=0; fi
            if apm_s24u_module; then apm_mod=1; apm_s24u=1; fi ;;
     esac
     if [ "$apm_mod" = 1 ]; then
@@ -3660,7 +3660,7 @@ apm_a2dp() {
             7.*) if $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' "${apm_bt%.xml}_7_0.xml"; then apm_bt="${apm_bt%.xml}_7_0.xml"; fi ;;
         esac
         if $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' "$apm_bt" && apm_hw_lib bluetooth \
-           && $BB grep -rqs -E 'ISehBluetoothAudioProviderFactory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/ \
+           && $BB grep -rqs -E 'ISehBluetoothAudioProviders?Factory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/ \
            && apm_include "$2" "$apm_bt" "Bluetooth A2DP through the vendor's own Bluetooth audio module"; then
             APM_NOTE="Bluetooth A2DP outputs added with the vendor's Bluetooth module (${apm_bt##*/})"
             APM_ADDED=1
@@ -3673,8 +3673,8 @@ apm_a2dp() {
     if ! $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' /vendor/etc/audio_policy_configuration_sec.xml /vendor/etc/audio_policy_configuration_base.xml; then
         APM_NOTE="no A2DP outputs added (One UI's own policy file has none)"; return 0
     fi
-    if ! $BB grep -rqs -E 'ISehBluetoothAudioProviderFactory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/; then
-        APM_NOTE="no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone)"; return 0
+    if ! $BB grep -rqs -E 'ISehBluetoothAudioProviders?Factory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/; then
+        APM_NOTE="no A2DP outputs added (no Bluetooth audio HAL on this phone)"; return 0
     fi
     if awk '
         function blank(n,  s) { s = ""; while (n-- > 0) s = s " "; return s }

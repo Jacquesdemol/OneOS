@@ -51,6 +51,8 @@
 #include <mutex>
 #include <vector>
 
+#include "oneos_btaudio_hidl.h"
+
 namespace {
 
 const char* kTag = "OneOSBtAudio";
@@ -615,6 +617,232 @@ int client(const char* name) {
     return 0;
 }
 
+// --- HIDL 2.0/2.1 -> AIDL bridge (--hidl, e.g. Galaxy S22 SM8450 / taro) ---
+bool gHidlMode = false;
+oneos_hidl::HwBinder* gHw = nullptr;
+uint32_t gHwFactoryHandle = 0;
+AIBinder_Class* gHidlFactoryCls = nullptr;
+AIBinder_Class* gHidlProviderCls = nullptr;
+
+struct HidlProviderData {
+    uint32_t handle = 0;
+    int32_t sessionType = 0;
+    std::unique_ptr<oneos_hidl::HwPort> port;
+};
+
+static binder_status_t beginParcelable(AParcel* p, int32_t* startPos) {
+    binder_status_t st = AParcel_writeInt32(p, 1);  // non-null
+    if (st != STATUS_OK) return st;
+    *startPos = AParcel_getDataPosition(p);
+    return AParcel_writeInt32(p, 0);  // size placeholder
+}
+
+static binder_status_t endParcelable(AParcel* p, int32_t startPos) {
+    int32_t endPos = AParcel_getDataPosition(p);
+    binder_status_t st = AParcel_setDataPosition(p, startPos);
+    if (st == STATUS_OK) st = AParcel_writeInt32(p, endPos - startPos);
+    if (st == STATUS_OK) st = AParcel_setDataPosition(p, endPos);
+    return st;
+}
+
+void hidlProviderDestroy(void* p) {
+    auto* d = static_cast<HidlProviderData*>(p);
+    if (!d) return;
+    if (gHw && d->handle) {
+        if (d->port) {
+            gHw->sehEndSession(d->handle, d->port.get());
+            if (d->port->aospPort) AIBinder_decStrong(d->port->aospPort);
+        }
+        gHw->releaseHandle(d->handle);
+    }
+    delete d;
+}
+
+binder_status_t hidlProviderTransact(AIBinder* b, transaction_code_t code, const AParcel* in, AParcel* out) {
+    if (code == kGetInterfaceVersion) {
+        binder_status_t st = writeOkStatus(out);
+        return st == STATUS_OK ? AParcel_writeInt32(out, kAospVersion) : st;
+    }
+    if (code == kGetInterfaceHash) {
+        binder_status_t st = writeOkStatus(out);
+        return st == STATUS_OK ? AParcel_writeString(out, kAospHash, static_cast<int32_t>(strlen(kAospHash))) : st;
+    }
+    auto* d = static_cast<HidlProviderData*>(AIBinder_getUserData(b));
+    if (!d || !gHw || !d->handle) return STATUS_BAD_VALUE;
+
+    if (code == FIRST_CALL_TRANSACTION + 0) {  // endSession()
+        if (d->port) {
+            gHw->sehEndSession(d->handle, d->port.get());
+            if (d->port->aospPort) AIBinder_decStrong(d->port->aospPort);
+            d->port.reset();
+        }
+        logf("hidl endSession(type=%d)", d->sessionType);
+        return writeOkStatus(out);
+    }
+    if (code == FIRST_CALL_TRANSACTION + 1) {  // startSession(port, audioConfig, latencyModes) -> MQDescriptor
+        AIBinder* aospPort = nullptr;
+        binder_status_t st = AParcel_readStrongBinder(in, &aospPort);
+        if (st != STATUS_OK || !aospPort) return STATUS_BAD_VALUE;
+        if (!AIBinder_associateClass(aospPort, gAospPortCls)) {
+            AIBinder_decStrong(aospPort);
+            return STATUS_BAD_TYPE;
+        }
+        oneos_hidl::SehAudioConfig20 cfg{};
+        int32_t cfgNonNull = 0, cfgTag = -1;
+        int32_t sampleRateHz = 48000;
+        int8_t channelMode = 2, bitsPerSample = 16;
+        AParcel_readInt32(in, &cfgNonNull);
+        if (cfgNonNull) {
+            AParcel_readInt32(in, &cfgTag);
+            if (cfgTag == 0) {  // pcmConfig
+                int32_t pNonNull = 0, pSize = 0, intervalUs = 0;
+                AParcel_readInt32(in, &pNonNull);
+                if (pNonNull) {
+                    AParcel_readInt32(in, &pSize);
+                    AParcel_readInt32(in, &sampleRateHz);
+                    AParcel_readByte(in, &channelMode);
+                    AParcel_readByte(in, &bitsPerSample);
+                    AParcel_readInt32(in, &intervalUs);
+                }
+            }
+        }
+        cfg.raw[0] = 0;  // hidl_d = pcmConfig
+        uint32_t srMask = oneos_hidl::sampleRateToHidlMask(sampleRateHz);
+        memcpy(cfg.raw + 4, &srMask, 4);
+        cfg.raw[8] = oneos_hidl::channelModeToHidl(channelMode);
+        cfg.raw[9] = oneos_hidl::bitsPerSampleToHidl(bitsPerSample);
+
+        if (d->port) {
+            gHw->sehEndSession(d->handle, d->port.get());
+            if (d->port->aospPort) AIBinder_decStrong(d->port->aospPort);
+            d->port.reset();
+        }
+        auto portObj = std::make_unique<oneos_hidl::HwPort>();
+        portObj->aospPort = aospPort;
+        portObj->lastCfg = cfg;
+
+        oneos_hidl::HidlMqDesc mq;
+        uint8_t sehSt = 1;
+        if (!gHw->sehStartSession(d->handle, portObj.get(), cfg, mq, &sehSt)) {
+            logf("hidl startSession(type=%d, %dHz ch=%d bits=%d) failed: sehStatus=%u",
+                 d->sessionType, sampleRateHz, channelMode, bitsPerSample, sehSt);
+            AIBinder_decStrong(aospPort);
+            AStatus* err = AStatus_fromServiceSpecificErrorWithMessage(sehSt ? sehSt : 1, "HIDL sehStartSession failed");
+            st = AParcel_writeStatusHeader(out, err);
+            AStatus_delete(err);
+            return st;
+        }
+        d->port = std::move(portObj);
+        logf("hidl startSession(type=%d, %dHz ch=%d bits=%d): OK (%zu grantors, %zu fds, q=%d, f=%d)",
+             d->sessionType, sampleRateHz, channelMode, bitsPerSample, mq.grantors.size(), mq.fds.size(), mq.quantum, mq.flags);
+
+        st = writeOkStatus(out);
+        int32_t mqStart = 0;
+        if (st == STATUS_OK) st = beginParcelable(out, &mqStart);
+        if (st == STATUS_OK) st = AParcel_writeInt32(out, static_cast<int32_t>(mq.grantors.size()));
+        for (const auto& gr : mq.grantors) {
+            int32_t gStart = 0;
+            if (st == STATUS_OK) st = beginParcelable(out, &gStart);
+            if (st == STATUS_OK) st = AParcel_writeInt32(out, static_cast<int32_t>(gr.fdIndex));
+            if (st == STATUS_OK) st = AParcel_writeInt32(out, static_cast<int32_t>(gr.offset));
+            if (st == STATUS_OK) st = AParcel_writeInt64(out, static_cast<int64_t>(gr.extent));
+            if (st == STATUS_OK) st = endParcelable(out, gStart);
+        }
+        int32_t nhStart = 0;
+        if (st == STATUS_OK) st = beginParcelable(out, &nhStart);
+        if (st == STATUS_OK) st = AParcel_writeInt32(out, static_cast<int32_t>(mq.fds.size()));
+        for (int fd : mq.fds) {
+            if (st == STATUS_OK) st = AParcel_writeInt32(out, 1);  // non-null ParcelFileDescriptor
+            if (st == STATUS_OK) st = AParcel_writeParcelFileDescriptor(out, fd);
+        }
+        if (st == STATUS_OK) {
+            st = AParcel_writeInt32Array(out, mq.ints.empty() ? nullptr : mq.ints.data(),
+                                         static_cast<int32_t>(mq.ints.size()));
+        }
+        if (st == STATUS_OK) st = endParcelable(out, nhStart);
+        if (st == STATUS_OK) st = AParcel_writeInt32(out, mq.quantum);
+        if (st == STATUS_OK) st = AParcel_writeInt32(out, mq.flags);
+        if (st == STATUS_OK) st = endParcelable(out, mqStart);
+        return st;
+    }
+    if (code == FIRST_CALL_TRANSACTION + 2) {  // streamStarted(Status)
+        int32_t status = 0;
+        AParcel_readInt32(in, &status);
+        gHw->sehStreamStarted(d->handle, static_cast<uint8_t>(status & 0xff));
+        return writeOkStatus(out);
+    }
+    if (code == FIRST_CALL_TRANSACTION + 3) {  // streamSuspended(Status)
+        int32_t status = 0;
+        AParcel_readInt32(in, &status);
+        gHw->sehStreamSuspended(d->handle, static_cast<uint8_t>(status & 0xff));
+        return writeOkStatus(out);
+    }
+    if (code == FIRST_CALL_TRANSACTION + 4 || code == FIRST_CALL_TRANSACTION + 5) {
+        // updateAudioConfiguration / setLowLatencyModeAllowed
+        return writeOkStatus(out);
+    }
+    return STATUS_UNKNOWN_TRANSACTION;
+}
+
+binder_status_t hidlFactoryTransact(AIBinder*, transaction_code_t code, const AParcel* in, AParcel* out) {
+    if (code == kGetInterfaceVersion) {
+        binder_status_t st = writeOkStatus(out);
+        return st == STATUS_OK ? AParcel_writeInt32(out, kAospVersion) : st;
+    }
+    if (code == kGetInterfaceHash) {
+        binder_status_t st = writeOkStatus(out);
+        return st == STATUS_OK ? AParcel_writeString(out, kAospHash, static_cast<int32_t>(strlen(kAospHash))) : st;
+    }
+    if (code == FIRST_CALL_TRANSACTION + 0) {  // getProviderCapabilities(SessionType)
+        int32_t sessionType = -1;
+        AParcel_readInt32(in, &sessionType);
+        binder_status_t st = writeOkStatus(out);
+        if (sessionType == 1 || sessionType == 3) {
+            // A2DP_SOFTWARE_ENCODING_DATAPATH (1) / HEARING_AID_SOFTWARE_ENCODING_DATAPATH (3)
+            static const int32_t kRates[] = {44100, 48000, 88200, 96000};
+            static const int8_t kChans[] = {1, 2};     // MONO, STEREO
+            static const int8_t kBits[] = {16, 24, 32};
+            static const int32_t kIntervals[] = {0};
+            if (st == STATUS_OK) st = AParcel_writeInt32(out, 1);  // 1 AudioCapabilities entry
+            if (st == STATUS_OK) st = AParcel_writeInt32(out, 1);  // non-null union
+            if (st == STATUS_OK) st = AParcel_writeInt32(out, 0);  // tag 0 = pcmCapabilities
+            int32_t pStart = 0;
+            if (st == STATUS_OK) st = beginParcelable(out, &pStart);
+            if (st == STATUS_OK) st = AParcel_writeInt32Array(out, kRates, 4);
+            if (st == STATUS_OK) st = AParcel_writeByteArray(out, kChans, 2);
+            if (st == STATUS_OK) st = AParcel_writeByteArray(out, kBits, 3);
+            if (st == STATUS_OK) st = AParcel_writeInt32Array(out, kIntervals, 1);
+            if (st == STATUS_OK) st = endParcelable(out, pStart);
+            return st;
+        }
+        return st == STATUS_OK ? AParcel_writeInt32(out, 0) : st;
+    }
+    if (code == FIRST_CALL_TRANSACTION + 1) {  // openProvider(SessionType)
+        int32_t sessionType = -1;
+        AParcel_readInt32(in, &sessionType);
+        if (!gHw || !gHwFactoryHandle) return STATUS_FAILED_TRANSACTION;
+        uint8_t sehSt = 1;
+        uint32_t prov = gHw->sehOpenProvider(gHwFactoryHandle, static_cast<uint8_t>(sessionType & 0xff), &sehSt);
+        if (!prov) {
+            logf("hidl openProvider(type=%d) failed: sehStatus=%u", sessionType, sehSt);
+            AStatus* err = AStatus_fromServiceSpecificErrorWithMessage(sehSt ? sehSt : 1, "HIDL sehOpenProvider failed");
+            binder_status_t st = AParcel_writeStatusHeader(out, err);
+            AStatus_delete(err);
+            return st;
+        }
+        auto* data = new HidlProviderData{};
+        data->handle = prov;
+        data->sessionType = sessionType;
+        AIBinder* mine = AIBinder_new(gHidlProviderCls, data);
+        logf("hidl openProvider(type=%d): handle %u", sessionType, prov);
+        binder_status_t st = writeOkStatus(out);
+        if (st == STATUS_OK) st = AParcel_writeStrongBinder(out, mine);
+        if (mine) AIBinder_decStrong(mine);
+        return st;
+    }
+    return STATUS_UNKNOWN_TRANSACTION;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -629,6 +857,7 @@ int main(int argc, char** argv) {
     if (argc == 3 && !strcmp(argv[1], "--client")) return client(argv[2]);
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--watch-replacements")) gWatchReplacements = true;
+        if (!strcmp(argv[i], "--hidl")) gHidlMode = true;
     }
     if (argc == 2 && !strcmp(argv[1], "--loop")) {
         gLoop = true;
@@ -638,8 +867,20 @@ int main(int argc, char** argv) {
     if (argc == 2 && !strcmp(argv[1], "--check")) {
         AIBinder* s = P.checkService(kSehFactoryName);
         AIBinder* a = P.checkService(kAospFactoryName);
-        printf("samsung_factory=%d android_factory=%d android_declared=%d\n", s != nullptr, a != nullptr,
-               P.isDeclared(kAospFactoryName) ? 1 : 0);
+        int hidlFound = 0;
+        {
+            oneos_hidl::HwBinder hw(logf);
+            if (hw.openDevice()) {
+                uint32_t h = hw.getService(oneos_hidl::kSehFactory21, "default");
+                if (!h) h = hw.getService(oneos_hidl::kSehFactory20, "default");
+                if (h) {
+                    hidlFound = 1;
+                    hw.releaseHandle(h);
+                }
+            }
+        }
+        printf("samsung_factory=%d samsung_hidl=%d android_factory=%d android_declared=%d\n",
+               s != nullptr, hidlFound, a != nullptr, P.isDeclared(kAospFactoryName) ? 1 : 0);
         if (s) AIBinder_decStrong(s);
         if (a) AIBinder_decStrong(a);
         return 0;
@@ -647,25 +888,47 @@ int main(int argc, char** argv) {
     defineClasses();
     P.setThreads(4);
     P.startPool();
-    for (int i = 0; i < 100 && !gSehFactory; i++) {
-        gSehFactory = P.checkService(kSehFactoryName);
-        if (!gSehFactory) usleep(100 * 1000);
+    AIBinder* factory = nullptr;
+    if (gHidlMode) {
+        gHidlFactoryCls = AIBinder_Class_define(kAospFactory, onCreatePass, onDestroyNothing, hidlFactoryTransact);
+        gHidlProviderCls = AIBinder_Class_define(kAospProvider, onCreatePass, hidlProviderDestroy, hidlProviderTransact);
+        gHw = new oneos_hidl::HwBinder(logf);
+        if (!gHw->openDevice()) {
+            logf("hidl: could not open /dev/hwbinder");
+            return 1;
+        }
+        for (int i = 0; i < 100 && !gHwFactoryHandle; i++) {
+            gHwFactoryHandle = gHw->getService(oneos_hidl::kSehFactory21, "default");
+            if (!gHwFactoryHandle) gHwFactoryHandle = gHw->getService(oneos_hidl::kSehFactory20, "default");
+            if (!gHwFactoryHandle) usleep(100 * 1000);
+        }
+        if (!gHwFactoryHandle) {
+            logf("hidl: no Samsung HIDL ISehBluetoothAudioProvidersFactory/default; nothing to bridge");
+            return 1;
+        }
+        factory = AIBinder_new(gHidlFactoryCls, nullptr);
+    } else {
+        for (int i = 0; i < 100 && !gSehFactory; i++) {
+            gSehFactory = P.checkService(kSehFactoryName);
+            if (!gSehFactory) usleep(100 * 1000);
+        }
+        if (!gSehFactory) {
+            logf("no %s: nothing to bridge", kSehFactoryName);
+            return 1;
+        }
+        if (!AIBinder_associateClass(gSehFactory, gSehFactoryCls)) {
+            logf("%s is not Samsung's factory", kSehFactoryName);
+            return 1;
+        }
+        factory = AIBinder_new(gAospFactoryCls, nullptr);
     }
-    if (!gSehFactory) {
-        logf("no %s: nothing to bridge", kSehFactoryName);
-        return 1;
-    }
-    if (!AIBinder_associateClass(gSehFactory, gSehFactoryCls)) {
-        logf("%s is not Samsung's factory", kSehFactoryName);
-        return 1;
-    }
-    AIBinder* factory = AIBinder_new(gAospFactoryCls, nullptr);
     binder_exception_t ex = P.addService(factory, kAospFactoryName);
     if (ex != EX_NONE) {
         logf("could not register %s: exception %d", kAospFactoryName, ex);
         return 1;
     }
-    logf("serving %s for Samsung's factory (declared: %d)", kAospFactoryName, P.isDeclared(kAospFactoryName) ? 1 : 0);
+    logf("serving %s for Samsung's %s factory (declared: %d)", kAospFactoryName,
+         gHidlMode ? "HIDL 2.1" : "AIDL", P.isDeclared(kAospFactoryName) ? 1 : 0);
     if (gWatchReplacements) {
         // Galaxy S24 Ultra with the Pixel, PixelOS, LineageOS and Infinity-X
         // images (oneos_switch.sh passes the flag there only; pull request

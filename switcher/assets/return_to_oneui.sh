@@ -238,6 +238,7 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
     done > "$DR/tsp_lp_dump.txt" 2>&1
     { for k in bluetooth.sco.managed_by_audio persist.bluetooth.a2dp_offload.disabled ro.bluetooth.a2dp_offload.supported \
                persist.bluetooth.a2dp_offload.cap persist.bluetooth.samsung.a2dp_offload.cap \
+               persist.bluetooth.disableabsvol \
                persist.bluetooth.leaudio_offload.disabled ro.bluetooth.leaudio_offload.supported; do
           echo "$k=$(getprop "$k")"
       done
@@ -559,6 +560,7 @@ if [ -n "$BT_FRAG" ]; then
 fi
 
 pkill -9 -f "OneOSUrccBridge" 2>/dev/null || true
+pkill -9 -f "OneOSHyColor" 2>/dev/null || true
 rm -f $S/guest_boot_done
 URCC_FRAG=$(cat $S/urcc_bridge_vintf 2>/dev/null)
 if [ -n "$URCC_FRAG" ]; then

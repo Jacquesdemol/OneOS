@@ -82,12 +82,13 @@ jobs:
             echo "::warning::GitHub Packages returned HTTP $code using current token. Configure GH_PACKAGES_TOKEN / GPR_TOKEN if Gradle cache is cold."
           fi
 
-      - name: Build native aarch64 helpers
+      - name: Build native aarch64 helpers and DEX stubs
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
         run: |
           sh switcher/native/build.sh
+          sh switcher/patches/build_edm_stub.sh
 
       - name: Prepare release signing keystore
         env:

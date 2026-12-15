@@ -41,3 +41,7 @@ switcher/assets/guest_manager.apk
 /SYNC_REPORT.md
 /TODO_COLOROS17.md
 /UPSTREAM_SYNC_REPORT.md
+
+# Local reverse-engineering / vendor BT library dumps (never commit proprietary /vendor .so files)
+s22u_bt_libs/
+s22u_bt_libs.tar.gz

@@ -764,19 +764,23 @@ add)
        grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
         : > "$STAGE/guest_bt_sw"
     fi
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$(getprop ro.soc.model)" = SM8450 ]; then
+        : > "$STAGE/guest_bt_sw"
+    fi
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ -f "$STAGE/guest_bt_sw" ]; then
-        k=persist.bluetooth.a2dp_offload.disabled
-        if grep -qxF "$k" "$HOST"; then
-            hv=$(getprop "$k")
-            if [ "$hv" != true ] && "$RP" -n "$k" true 2>/dev/null; then
-                echo "$k=$hv" >> "$OVR"
-                echo "guest_props: $k=$hv overridden to true for the session (A2DP through the vendor's Bluetooth module, as One UI)"
+        for k in persist.bluetooth.a2dp_offload.disabled persist.bluetooth.disableabsvol; do
+            if grep -qxF "$k" "$HOST"; then
+                hv=$(getprop "$k")
+                if [ "$hv" != true ] && "$RP" -n "$k" true 2>/dev/null; then
+                    echo "$k=$hv" >> "$OVR"
+                    echo "guest_props: $k=$hv overridden to true for the session (A2DP software encoding / safe BT volume)"
+                fi
+            else
+                sed -i "/^$(printf '%s' "$k" | sed 's/[.]/\\./g')=/d" "$NEW"
+                echo "$k=true" >> "$NEW"
+                echo "guest_props: $k=true for the session (A2DP software encoding / safe BT volume)"
             fi
-        else
-            sed -i "/^persist\.bluetooth\.a2dp_offload\.disabled=/d" "$NEW"
-            echo "$k=true" >> "$NEW"
-            echo "guest_props: $k=true for the session (A2DP through the vendor's Bluetooth module, as One UI)"
-        fi
+        done
         if [ "$(cat "$STAGE/guest_bt_sw" 2>/dev/null)" = exynos_aidl ]; then
             ks=ro.bluetooth.a2dp_offload.supported
             if grep -qxF "$ks" "$HOST"; then
