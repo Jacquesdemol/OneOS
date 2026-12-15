@@ -870,7 +870,7 @@ int main(int argc, char** argv) {
         int hidlFound = 0;
         {
             oneos_hidl::HwBinder hw(logf);
-            if (hw.openDevice()) {
+            if (hw.openDevice(false)) {
                 uint32_t h = hw.getService(oneos_hidl::kSehFactory21, "default");
                 if (!h) h = hw.getService(oneos_hidl::kSehFactory20, "default");
                 if (h) {

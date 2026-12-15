@@ -215,6 +215,7 @@ struct HwReply {
     bool ok = false;
     std::vector<uint8_t> data;
     std::vector<binder_size_t> offsets;
+    std::vector<std::vector<uint8_t>> bufs;  // copied BINDER_TYPE_PTR payloads (same order as PTR offsets)
     std::vector<int> fds;  // dup'd FDs extracted from native_handle_t before BC_FREE_BUFFER
 
     ~HwReply() {
@@ -238,7 +239,7 @@ public:
     explicit HwBinder(LogFn logFn) : log_(logFn) {}
     ~HwBinder() { closeDevice(); }
 
-    bool openDevice() {
+    bool openDevice(bool startLooper = true) {
         if (fd_ >= 0) return true;
         fd_ = open("/dev/hwbinder", O_RDWR | O_CLOEXEC);
         if (fd_ < 0) {
@@ -261,8 +262,10 @@ public:
             closeDevice();
             return false;
         }
-        running_.store(true);
-        loopThread_ = std::thread([this]() { readerLoop(); });
+        if (startLooper) {
+            running_.store(true);
+            loopThread_ = std::thread([this]() { readerLoop(); });
+        }
         return true;
     }
 
@@ -279,14 +282,18 @@ public:
         }
     }
 
+    // Synchronous transaction: Linux binder driver delivers BR_REPLY strictly to
+    // the thread that submitted BC_TRANSACTION_SG (current->transaction_stack).
     bool transact(uint32_t handle, uint32_t code, HwParcel& req, HwReply& rep) {
         std::lock_guard<std::mutex> callLock(callMu_);
         if (fd_ < 0) return false;
-        {
-            std::lock_guard<std::mutex> lk(replyMu_);
-            replyReady_ = false;
-            pendingReply_ = &rep;
-        }
+        rep.ok = false;
+        rep.data.clear();
+        rep.offsets.clear();
+        rep.bufs.clear();
+        for (int fd : rep.fds) if (fd >= 0) close(fd);
+        rep.fds.clear();
+
         struct {
             uint32_t cmd;
             binder_transaction_data_sg sg;
@@ -301,19 +308,75 @@ public:
         tx.sg.transaction_data.data.ptr.offsets = reinterpret_cast<binder_uintptr_t>(req.offsets.data());
         tx.sg.buffers_size = req.totalBuffersSize();
 
-        binder_write_read bwr{};
-        bwr.write_size = sizeof(tx);
-        bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&tx);
-        if (ioctl(fd_, BINDER_WRITE_READ, &bwr) < 0) {
-            log_("hwbinder: tx %u on handle %u failed: %s", code, handle, strerror(errno));
-            std::lock_guard<std::mutex> lk(replyMu_);
-            pendingReply_ = nullptr;
-            return false;
+        uint8_t rbuf[4096];
+        bool sent = false;
+        while (fd_ >= 0) {
+            binder_write_read bwr{};
+            if (!sent) {
+                bwr.write_size = sizeof(tx);
+                bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&tx);
+                sent = true;
+            }
+            bwr.read_size = sizeof(rbuf);
+            bwr.read_buffer = reinterpret_cast<binder_uintptr_t>(rbuf);
+            if (ioctl(fd_, BINDER_WRITE_READ, &bwr) < 0) {
+                if (errno == EINTR) continue;
+                log_("hwbinder: tx %u on handle %u failed: %s", code, handle, strerror(errno));
+                return false;
+            }
+            size_t pos = 0;
+            while (pos + 4 <= bwr.read_consumed) {
+                uint32_t cmd = 0;
+                memcpy(&cmd, rbuf + pos, 4);
+                pos += 4;
+                switch (cmd) {
+                    case BR_NOOP:
+                    case BR_TRANSACTION_COMPLETE:
+                    case BR_SPAWN_LOOPER:
+                        break;
+                    case BR_INCREFS:
+                    case BR_ACQUIRE:
+                    case BR_RELEASE:
+                    case BR_DECREFS:
+                        pos += sizeof(binder_ptr_cookie);
+                        break;
+                    case BR_ERROR: {
+                        int32_t err = 0;
+                        if (pos + 4 <= bwr.read_consumed) {
+                            memcpy(&err, rbuf + pos, 4);
+                            pos += 4;
+                        }
+                        log_("hwbinder: tx %u on handle %u got BR_ERROR (%d)", code, handle, err);
+                        return false;
+                    }
+                    case BR_FAILED_REPLY:
+                    case BR_DEAD_REPLY:
+                        log_("hwbinder: tx %u on handle %u got %s", code, handle,
+                             cmd == BR_DEAD_REPLY ? "BR_DEAD_REPLY" : "BR_FAILED_REPLY");
+                        return false;
+                    case BR_REPLY: {
+                        binder_transaction_data tr{};
+                        memcpy(&tr, rbuf + pos, sizeof(tr));
+                        pos += sizeof(tr);
+                        copyReplyTransaction(tr, rep);
+                        freeBuffer(tr.data.ptr.buffer);
+                        return rep.ok;
+                    }
+                    case BR_TRANSACTION: {
+                        binder_transaction_data tr{};
+                        memcpy(&tr, rbuf + pos, sizeof(tr));
+                        pos += sizeof(tr);
+                        handlePortTransaction(tr);
+                        freeBuffer(tr.data.ptr.buffer);
+                        break;
+                    }
+                    default:
+                        pos = bwr.read_consumed;
+                        break;
+                }
+            }
         }
-        std::unique_lock<std::mutex> lk(replyMu_);
-        bool done = replyCv_.wait_for(lk, std::chrono::seconds(5), [this]() { return replyReady_; });
-        pendingReply_ = nullptr;
-        return done && rep.ok;
+        return false;
     }
 
     void acquireHandle(uint32_t handle) {
@@ -417,12 +480,6 @@ public:
             unregisterPort(port);
             return false;
         }
-        // Parse MQDescriptorSync<uint8_t> from reply buffers + dup'd FDs.
-        // Layout of MQDescriptorSync<uint8_t> (40 bytes):
-        //   0..15:  hidl_vec<GrantorDescriptor> (ptr, size, owns)
-        //   16..31: hidl_handle (ptr, owns)
-        //   32..35: uint32_t quantum
-        //   36..39: uint32_t flags
         outMq.fds = std::move(rep.fds);
         rep.fds.clear();
         if (!parseMqDesc(rep, outMq)) {
@@ -467,11 +524,53 @@ public:
     }
 
 private:
+    void copyReplyTransaction(const binder_transaction_data& tr, HwReply& rep) {
+        const auto* base = reinterpret_cast<const uint8_t*>(tr.data.ptr.buffer);
+        rep.data.assign(base, base + tr.data_size);
+        size_t nOff = tr.offsets_size / sizeof(binder_size_t);
+        const auto* offs = reinterpret_cast<const binder_size_t*>(tr.data.ptr.offsets);
+        rep.offsets.assign(offs, offs + nOff);
+        rep.bufs.clear();
+        for (binder_size_t off : rep.offsets) {
+            if (off + sizeof(binder_object_header) > tr.data_size) continue;
+            binder_object_header hdr{};
+            memcpy(&hdr, base + off, sizeof(hdr));
+            if (hdr.type == BINDER_TYPE_PTR && off + sizeof(binder_buffer_object) <= tr.data_size) {
+                binder_buffer_object b{};
+                memcpy(&b, base + off, sizeof(b));
+                const auto* bp = reinterpret_cast<const uint8_t*>(b.buffer);
+                if (bp && b.length > 0 && b.length <= 65536) {
+                    rep.bufs.emplace_back(bp, bp + b.length);
+                } else {
+                    rep.bufs.emplace_back();
+                }
+            } else if (hdr.type == BINDER_TYPE_FDA && off + sizeof(binder_fd_array_object) <= tr.data_size) {
+                binder_fd_array_object fda{};
+                memcpy(&fda, base + off, sizeof(fda));
+                if (fda.parent < nOff && fda.num_fds > 0 && fda.num_fds <= 8) {
+                    binder_size_t poff = offs[fda.parent];
+                    if (poff + sizeof(binder_buffer_object) <= tr.data_size) {
+                        binder_buffer_object pb{};
+                        memcpy(&pb, base + poff, sizeof(pb));
+                        const auto* pbp = reinterpret_cast<const uint8_t*>(pb.buffer);
+                        if (pbp && fda.parent_offset + fda.num_fds * 4 <= pb.length) {
+                            for (binder_size_t k = 0; k < fda.num_fds; ++k) {
+                                int rfd = -1;
+                                memcpy(&rfd, pbp + fda.parent_offset + k * 4, 4);
+                                if (rfd >= 0) {
+                                    int dfd = fcntl(rfd, F_DUPFD_CLOEXEC, 0);
+                                    if (dfd >= 0) rep.fds.push_back(dfd);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rep.ok = true;
+    }
+
     bool parseMqDesc(const HwReply& rep, HidlMqDesc& out) {
-        // Walk binder_buffer_object entries in rep.offsets:
-        //   obj 0: MQDescriptorSync<uint8_t> (length >= 40)
-        //   child at parent_offset == 0: GrantorDescriptor[]
-        //   child at parent_offset == 16: native_handle_t (numFds, numInts, data[])
         std::vector<binder_buffer_object> bufs;
         for (binder_size_t off : rep.offsets) {
             if (off + sizeof(binder_buffer_object) <= rep.data.size()) {
@@ -484,24 +583,19 @@ private:
                 }
             }
         }
-        if (bufs.empty() || bufs[0].length < 40) {
+        if (bufs.empty() || rep.bufs.empty() || rep.bufs[0].size() < 40) {
             log_("hwbinder: MQDescriptor buffer missing or too short (%zu bufs)", bufs.size());
             return false;
         }
-        // Read the copied MQDescriptor from rep.data? Note: kernel mapped buffer pointers
-        // were already copied into extra storage by copyReplyBuffers() in readerLoop!
-        // Look up copied slices in replyBufs_ (stored sequentially inside rep.data after main payload?
-        // Simpler: store them in lastReplyBufs_ while callLock is held!).
-        if (lastReplyBufs_.empty() || lastReplyBufs_[0].size() < 40) return false;
-        const auto& mq = lastReplyBufs_[0];
+        const auto& mq = rep.bufs[0];
         uint32_t grantorCount = 0;
         memcpy(&grantorCount, mq.data() + 8, 4);
         memcpy(&out.quantum, mq.data() + 32, 4);
         memcpy(&out.flags, mq.data() + 36, 4);
 
-        for (size_t i = 1; i < bufs.size() && i < lastReplyBufs_.size(); ++i) {
+        for (size_t i = 1; i < bufs.size() && i < rep.bufs.size(); ++i) {
             const auto& b = bufs[i];
-            const auto& bytes = lastReplyBufs_[i];
+            const auto& bytes = rep.bufs[i];
             if ((b.flags & BINDER_BUFFER_FLAG_HAS_PARENT) && b.parent == 0 && b.parent_offset == 0 && grantorCount > 0) {
                 size_t stride = bytes.size() / grantorCount;
                 if (stride >= 16) {
@@ -509,8 +603,6 @@ private:
                     for (uint32_t g = 0; g < grantorCount; ++g) {
                         const uint8_t* p = bytes.data() + g * stride;
                         HidlGrantor gr{};
-                        // HIDL GrantorDescriptor: uint32_t flags (0), uint32_t fdIndex (4),
-                        // uint32_t offset (8), [pad 4 if stride==24], uint64_t extent (stride-8)
                         memcpy(&gr.fdIndex, p + 4, 4);
                         memcpy(&gr.offset, p + 8, 4);
                         memcpy(&gr.extent, p + (stride - 8), 8);
@@ -580,7 +672,6 @@ private:
             return;
         }
         if (tr.code == kHwTxInterfaceChain) {
-            // hidl_vec<hidl_string> of 2 elements: kSehPort20, kHidlBase
             rep.writeU32(0);
             struct { uint64_t buf; uint32_t size; uint8_t owns; uint8_t pad[3]; } vec{0, 2, 1, {0, 0, 0}};
             size_t vecObj = rep.writeBufferObj(&vec, sizeof(vec), 0, 0, 0);
@@ -600,12 +691,6 @@ private:
             sendReply(rep);
             return;
         }
-        // Forward ISehBluetoothAudioPort@2.0 callbacks to guest's AIDL IBluetoothAudioPort!
-        // AIDL IBluetoothAudioPort transactions:
-        //   1: startStream(boolean isLowLatency)
-        //   2: suspendStream()
-        //   3: stopStream()
-        //   4: getPresentationPosition() -> PresentationPosition
         AIBinder* aosp = port->aospPort;
         auto callAidlVoid = [&](transaction_code_t aidlCode, bool writeBoolFalse) {
             AParcel* in = nullptr;
@@ -667,10 +752,10 @@ private:
                     if (out) AParcel_delete(out);
                     sehSt = 1;
                 }
-                rep.writeU32(0);       // HIDL status OK
-                rep.writeU32(sehSt);   // SehStatus
-                rep.writeU64(delayNs); // remoteDeviceAudioDelayNanos
-                rep.writeU64(octets);  // totalBytesRead
+                rep.writeU32(0);
+                rep.writeU32(sehSt);
+                rep.writeU64(delayNs);
+                rep.writeU64(octets);
                 struct { uint64_t tvSec; uint64_t tvNSec; } ts{tvSec, tvNsec};
                 rep.writeBufferObj(&ts, sizeof(ts), 0, 0, 0);
                 break;
@@ -680,7 +765,7 @@ private:
                 rep.writeU32(0);
                 rep.writeBufferObj(port->lastCfg.raw, sizeof(port->lastCfg.raw), 0, 0, 0);
                 break;
-            default:  // sehUpdateMetadata (5), sehUpdateSinkMetadata (6), etc.
+            default:
                 rep.writeU32(0);
                 break;
         }
@@ -719,71 +804,6 @@ private:
                     case BR_DECREFS:
                         pos += sizeof(binder_ptr_cookie);
                         break;
-                    case BR_FAILED_REPLY:
-                    case BR_DEAD_REPLY: {
-                        std::lock_guard<std::mutex> lk(replyMu_);
-                        if (pendingReply_) pendingReply_->ok = false;
-                        replyReady_ = true;
-                        replyCv_.notify_one();
-                        break;
-                    }
-                    case BR_REPLY: {
-                        binder_transaction_data tr{};
-                        memcpy(&tr, rbuf + pos, sizeof(tr));
-                        pos += sizeof(tr);
-                        {
-                            std::lock_guard<std::mutex> lk(replyMu_);
-                            if (pendingReply_) {
-                                const auto* base = reinterpret_cast<const uint8_t*>(tr.data.ptr.buffer);
-                                pendingReply_->data.assign(base, base + tr.data_size);
-                                size_t nOff = tr.offsets_size / sizeof(binder_size_t);
-                                const auto* offs = reinterpret_cast<const binder_size_t*>(tr.data.ptr.offsets);
-                                pendingReply_->offsets.assign(offs, offs + nOff);
-                                lastReplyBufs_.clear();
-                                for (binder_size_t off : pendingReply_->offsets) {
-                                    if (off + sizeof(binder_object_header) > tr.data_size) continue;
-                                    binder_object_header hdr{};
-                                    memcpy(&hdr, base + off, sizeof(hdr));
-                                    if (hdr.type == BINDER_TYPE_PTR && off + sizeof(binder_buffer_object) <= tr.data_size) {
-                                        binder_buffer_object b{};
-                                        memcpy(&b, base + off, sizeof(b));
-                                        const auto* bp = reinterpret_cast<const uint8_t*>(b.buffer);
-                                        if (bp && b.length > 0 && b.length <= 65536) {
-                                            lastReplyBufs_.emplace_back(bp, bp + b.length);
-                                        } else {
-                                            lastReplyBufs_.emplace_back();
-                                        }
-                                    } else if (hdr.type == BINDER_TYPE_FDA && off + sizeof(binder_fd_array_object) <= tr.data_size) {
-                                        binder_fd_array_object fda{};
-                                        memcpy(&fda, base + off, sizeof(fda));
-                                        if (fda.parent < nOff && fda.num_fds > 0 && fda.num_fds <= 8) {
-                                            binder_size_t poff = offs[fda.parent];
-                                            if (poff + sizeof(binder_buffer_object) <= tr.data_size) {
-                                                binder_buffer_object pb{};
-                                                memcpy(&pb, base + poff, sizeof(pb));
-                                                const auto* pbp = reinterpret_cast<const uint8_t*>(pb.buffer);
-                                                if (pbp && fda.parent_offset + fda.num_fds * 4 <= pb.length) {
-                                                    for (binder_size_t k = 0; k < fda.num_fds; ++k) {
-                                                        int rfd = -1;
-                                                        memcpy(&rfd, pbp + fda.parent_offset + k * 4, 4);
-                                                        if (rfd >= 0) {
-                                                            int dfd = fcntl(rfd, F_DUPFD_CLOEXEC, 0);
-                                                            if (dfd >= 0) pendingReply_->fds.push_back(dfd);
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                pendingReply_->ok = true;
-                            }
-                            replyReady_ = true;
-                            replyCv_.notify_one();
-                        }
-                        freeBuffer(tr.data.ptr.buffer);
-                        break;
-                    }
                     case BR_TRANSACTION: {
                         binder_transaction_data tr{};
                         memcpy(&tr, rbuf + pos, sizeof(tr));
@@ -807,11 +827,6 @@ private:
     std::atomic<bool> running_{false};
     std::thread loopThread_;
     std::mutex callMu_;
-    std::mutex replyMu_;
-    std::condition_variable replyCv_;
-    bool replyReady_ = false;
-    HwReply* pendingReply_ = nullptr;
-    std::vector<std::vector<uint8_t>> lastReplyBufs_;
     std::mutex portMu_;
     std::map<HwPort*, HwPort*> ports_;
 };

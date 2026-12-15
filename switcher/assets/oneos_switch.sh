@@ -2546,8 +2546,9 @@ elif ! grep -qs 'ISehBluetoothAudioProviderFactory' /vendor/etc/vintf/manifest/*
     BT_HIDL=1
     n=0
     while [ $n -lt 30 ] && ! timeout 5 "$STAGE/oneos_btaudio" --check 2>/dev/null | grep -q "samsung_hidl=1"; do n=$((n + 1)); sleep 0.5; done
-    if ! timeout 5 "$STAGE/oneos_btaudio" --check 2>/dev/null | grep -q "samsung_hidl=1"; then
-        BT_WHY="Samsung's HIDL 2.1 factory was not registered 15 s after the audio HAL restart; not started"
+    BT_CHK=$(timeout 5 "$STAGE/oneos_btaudio" --check 2>&1 | tr '\n' ' ')
+    if ! printf '%s' "$BT_CHK" | grep -q "samsung_hidl=1"; then
+        BT_WHY="Samsung's HIDL 2.1 factory was not registered 15 s after the audio HAL restart; not started ($BT_CHK)"
     fi
 else
     n=0
