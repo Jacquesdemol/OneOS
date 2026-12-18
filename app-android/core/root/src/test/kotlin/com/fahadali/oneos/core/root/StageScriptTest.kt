@@ -1752,6 +1752,14 @@ class StageScriptTest {
     }
 
     @Test
+    fun launchCscFeatureMaskIsZeroTo31() {
+        val base = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0")
+        for (ok in listOf("0", "5", "31")) assertTrue(ok, RootScript.problems(RootScript.Verb.LAUNCH, base + ok).isEmpty())
+        for (bad in listOf("32", "-1", "07", "x", "")) assertTrue(bad, RootScript.problems(RootScript.Verb.LAUNCH, base + bad).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base + "31" + "0").isNotEmpty())
+    }
+
+    @Test
     fun mediaChipChoiceIsScopedToOneUi95() = eachShell { fr ->
         val s = Stager(fr)
         s.prepare()
@@ -1780,7 +1788,10 @@ class StageScriptTest {
         val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
         val verb = RootScript.Verb.LAUNCH
         assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
-        assertTrue(RootScript.problems(verb, launch + "1" + "0" + "0").isNotEmpty())
+        // 0.5.77: 13th argument is the One UI 9.5 CSC feature mask (0..31); 14th is fork's sharedFolder (0..1); 15th is refused.
+        assertTrue(RootScript.problems(verb, launch + "1" + "0").isEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0" + "1").isEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0" + "1" + "0").isNotEmpty())
         assertTrue(RootScript.problems(verb, launch + "1").isEmpty())
         refused(fr.run(verb, *(launch + "1").toTypedArray()), "the Now Playing option is unavailable")
         refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")
@@ -2362,10 +2373,11 @@ class StageScriptTest {
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "2")).isNotEmpty())
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("dry", "4", "0123456789abcdef", "1", "0", "0", "0")))
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "1", "1")))
-        assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "1")))
-        assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "0")))
-        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "2")).isNotEmpty())
-        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "1", "0")).isNotEmpty())
+        assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "31", "1")))
+        assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "0", "0")))
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "32")).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "31", "2")).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "31", "1", "0")).isNotEmpty())
         assertTrue(RootScript.problems(RootScript.Verb.RECOVER, listOf("x")).isNotEmpty())
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.KEEP_RAW, listOf("10385141760", "a".repeat(64))))
         // Rendered, the arguments are one plain `set --` line.

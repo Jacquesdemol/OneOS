@@ -106,7 +106,13 @@ ED=$(python3 -I "$ROOT/switcher/patches/oneui_engmode_undeclared.py" "$WORK/fw")
 RD_RTTS=$(python3 -I "$ROOT/switcher/patches/oneui_rtts_undeclared.py" "$WORK/fw") || exit 1
 SD_SEM=$(python3 -I "$ROOT/switcher/patches/oneui_sem_undeclared.py" "$WORK/fw") || exit 1
 FD_FEAT=$(python3 -I "$ROOT/switcher/patches/oneui_featureutil_missing_file.py" "$WORK/fw") || exit 1
-for d in $PM $PD $ED $RD_RTTS $SD_SEM $FD_FEAT; do
+# One UI 9.5 (the images with Privacy Display flags): another CSC for Google's call service only, from
+# sys.oneos.csc_spoof (switcher/patches/guest_csc_spoof.py; Scam detection on phones of countries Google leaves out).
+CS=""
+if [ -n "$PD" ]; then
+    CS=$(python3 -I "$ROOT/switcher/patches/guest_csc_spoof.py" "$WORK/fw") || exit 1
+fi
+for d in $PM $PD $ED $RD_RTTS $SD_SEM $FD_FEAT $CS; do
     case " $DIRS " in *" $d "*) ;; *) DIRS="$DIRS $d" ;; esac
 done
 # A dex the added OneOS classes push past 65536 method references (Android 18 preview: smali_classes4) gives

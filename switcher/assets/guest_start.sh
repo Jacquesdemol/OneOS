@@ -535,7 +535,7 @@ if [ "$LAYOUT_HIDDEN" = 1 ] && [ "${ONEOS_GUEST_FOLD:-layout}" != off ]; then
         # panels on, left out). Run 43 had only 0 and 3, so its rear display
         # state went to the inner panel. ColorOS keeps Samsung's 0 and 3.
         if case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "${ONEOS_GUEST_FORM:-}" = fold ] &&
-           grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop 2>/dev/null; then
+           grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' /system/build.prop 2>/dev/null; then
             # Fold8's native states mark CLOSE and TENT as OUTER_PRIMARY.
             STATES="-1:$INNER:$COVER 0:$COVER:$INNER 1:$COVER:$INNER 3:$INNER:$COVER"
             LNOTE="Fold8 One UI 9.5: closed and tent use the cover; open uses the inner."
@@ -629,7 +629,7 @@ LAYOUT
         # when ro.sf.lcd_density is 420. Set a guest WindowManager default
         # for each physical panel before system_server reads its settings.
         if case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "${ONEOS_GUEST_FORM:-}" = fold ] &&
-           grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop 2>/dev/null; then
+           grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' /system/build.prop 2>/dev/null; then
             f8_density=$(getprop ro.sf.lcd_density)
             case "$f8_density" in
                 [2-6][0-9][0-9]) [ "$f8_density" -ge 240 ] && [ "$f8_density" -le 640 ] || f8_density=420 ;;
@@ -909,6 +909,48 @@ fi
 # lit, never counts as a dead one), and when the lights HAL drives the inner
 # panel the bridge stays for the cover alone, copying the guest's brightness to
 # whichever panel is in use.
+# 0.5.75: the fingerprint's full brightness where the brightness bridge does not drive the panel. OneOSSehTouch's
+# temporary brightness never reaches these panels, and its flag file (/data/system/oneos_fp_bright, present while the
+# finger is down) had only the bridge's own loop to read it:
+# - no bridge at all (Galaxy F55 ColorOS, panel0-backlight; Harsh 12-14: "only reads when screen brightness is set
+#   to full", R3321 had no backlight.log);
+# - a bridge that leaves the node to the system's lights HAL and ends (Galaxy S23 FE ColorOS, R3293: "inner node
+#   moved on its own ... leaving it to the lights HAL"; Zeydush 12-14: fingerprint still not read).
+# /data/oneos_fp_boost.sh puts the panel node at its maximum while the flag is there (a flag older than 15 s is a
+# leftover), then back to the value it had unless the system wrote another one meanwhile. Started here without a
+# bridge, by the bridge when it leaves the node. Only with persist.oneos.fp_bright=1 (guest_props.sh: an in-display
+# sensor that is not ultrasonic, on a panel without local HBM). ONEOS_GUEST_FP_BOOST=0: off.
+FPBOOST=0
+rm -f /data/oneos_fp_boost.sh
+if [ $LEDBL != 1 ] && [ "${ONEOS_GUEST_FP_BOOST:-1}" = 1 ] && [ -w "$BL/brightness" ] &&
+   [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
+   case "$BLMAX" in ''|*[!0-9]*) false ;; *) [ "$BLMAX" -gt 0 ] ;; esac; then
+    FPBOOST=1
+    cat > /data/oneos_fp_boost.sh <<'FPBEOF'
+BL=$1; MAX=$2; F=/data/system/oneos_fp_bright
+i=0; while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
+[ "$(getprop persist.oneos.fp_bright)" = 1 ] || { echo "$(date +%T) fingerprint boost: persist.oneos.fp_bright is not 1, not started"; exit 0; }
+echo "$(date +%T) fingerprint boost: $BL to $MAX while the finger is down"
+saved=""
+while :; do
+    if [ -f $F ] && [ $(( $(date +%s) - $(stat -c %Y $F 2>/dev/null || echo 0) )) -le 15 ]; then
+        if [ -z "$saved" ]; then
+            saved=$(cat $BL/brightness 2>/dev/null)
+            case "$saved" in ""|*[!0-9]*) saved=$MAX ;; esac
+            echo $MAX > $BL/brightness && echo "$(date +%T) finger down: $saved -> $MAX"
+        elif [ "$(cat $BL/brightness 2>/dev/null)" != "$MAX" ]; then
+            # 0.5.77: the system's brightness wrote its level back while the finger was down (S23 FE 0.5.76,
+            # Zeydush 144408: "rises but not to full", read only at a manual 100 %): kept at max until the up.
+            echo $MAX > $BL/brightness
+        fi
+    elif [ -n "$saved" ]; then
+        [ "$(cat $BL/brightness 2>/dev/null)" = "$MAX" ] && echo $saved > $BL/brightness
+        echo "$(date +%T) finger up: $saved"; saved=""
+    fi
+    sleep 0.2
+done
+FPBEOF
+fi
 # ONEOS_GUEST_LED_BRIDGE=0 / ONEOS_GUEST_BL_BRIDGE=0: off.
 BRIDGE=0
 case "${ONEOS_GUEST_BL_BRIDGE:-1}" in force) BLFORCE=1 ;; *) BLFORCE=0 ;; esac
@@ -1014,7 +1056,8 @@ elif [ "$LED" != 1 ] && { [ "$usc" != false ] || [ "$force" != true ]; }; then
     if [ $n -lt 15 ]; then
         echo "$(date +%T) brightness bridge: inner node moved on its own after $i s (moved=$moved); leaving it to the lights HAL"
         TAKE_BL=0
-        [ "$DUAL" = 1 ] || exit 0
+        # 0.5.75: the fingerprint boost goes on where the bridge leaves the node (S23 FE ColorOS, R3293).
+        [ "$DUAL" = 1 ] || { [ -s /data/oneos_fp_boost.sh ] && exec /system/bin/sh /data/oneos_fp_boost.sh "$BL" "$MAX"; exit 0; }
     else
         if [ "${refused:-0}" = 1 ]; then
             echo "$(date +%T) brightness bridge: the lights HAL refuses the guest's brightness (3x Failed issuing setLightState after $i s); taking the node over"
@@ -1222,35 +1265,11 @@ BLEOF
     elif [ -n "$BLCOVER" ]; then echo "[Pivoted Root] Backlight: dual-panel brightness bridge started for inner $BL and cover $BL2; see backlight.log"
     else echo "[Pivoted Root] Backlight: brightness bridge started for $BL (it runs only if the composer refuses brightness and the system does not use the lights HAL; see backlight.log)"; fi
 fi
-# 0.5.75: the fingerprint's full brightness where no bridge runs (Galaxy F55 ColorOS, panel0-backlight, Harsh 12-14: "only
-# reads when screen brightness is set to full", in AOD, with the screen on and in enrolment; R3321: no backlight.log).
-# OneOSSehTouch's temporary brightness never reaches this panel either, and its flag file
-# (/data/system/oneos_fp_bright, present while the finger is down) had only the bridge to read it. Here: the panel node
-# at its maximum while the flag is there (a flag older than 15 s is a leftover), then back to the value it had, unless
-# the system wrote another one meanwhile. Only with persist.oneos.fp_bright=1 (guest_props.sh: an in-display sensor
-# that is not ultrasonic, on a panel without local HBM). ONEOS_GUEST_FP_BOOST=0: off.
-if [ $BRIDGE = 0 ] && [ $LEDBL != 1 ] && [ "${ONEOS_GUEST_FP_BOOST:-1}" = 1 ] && [ -w "$BL/brightness" ] &&
-   [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
-   case "$BLMAX" in ''|*[!0-9]*) false ;; *) [ "$BLMAX" -gt 0 ] ;; esac; then
-    $BB sh -c 'BL=$1; MAX=$2; F=/data/system/oneos_fp_bright
-        i=0; while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
-        [ "$(getprop persist.oneos.fp_bright)" = 1 ] || { echo "$(date +%T) fingerprint boost: persist.oneos.fp_bright is not 1, not started"; exit 0; }
-        echo "$(date +%T) fingerprint boost: $BL to $MAX while the finger is down"
-        saved=""
-        while :; do
-            if [ -f $F ] && [ $(( $(date +%s) - $(stat -c %Y $F 2>/dev/null || echo 0) )) -le 15 ]; then
-                if [ -z "$saved" ]; then
-                    saved=$(cat $BL/brightness 2>/dev/null)
-                    case "$saved" in ""|*[!0-9]*) saved=$MAX ;; esac
-                    echo $MAX > $BL/brightness && echo "$(date +%T) finger down: $saved -> $MAX"
-                fi
-            elif [ -n "$saved" ]; then
-                [ "$(cat $BL/brightness 2>/dev/null)" = "$MAX" ] && echo $saved > $BL/brightness
-                echo "$(date +%T) finger up: $saved"; saved=""
-            fi
-            sleep 0.2
-        done' oneos_fp_boost "$BL" "$BLMAX" </dev/null >> /data/backlight.log 2>&1 &
+if [ $FPBOOST = 1 ] && [ $BRIDGE = 0 ]; then
+    $BB sh /data/oneos_fp_boost.sh "$BL" "$BLMAX" </dev/null >> /data/backlight.log 2>&1 &
     echo "[Pivoted Root] Backlight: fingerprint boost watcher for $BL (max $BLMAX; see backlight.log)"
+elif [ $FPBOOST = 1 ]; then
+    echo "[Pivoted Root] Backlight: fingerprint boost by the brightness bridge for $BL (its own loop, or this watcher if it leaves the node)"
 fi
 
 # aconfig flag storage. init/aconfigd normally build /metadata/aconfig from
@@ -1509,7 +1528,20 @@ fi
 # for the policy service without a timeout).
 # The Galaxy Tab S9 FE only (pull request #371): real-time priority for the guest audioserver, and One UI guests keep Dolby to SoundAlive (marker file).
 rm -f /data/oneos_audio_rt
-case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*|gta9:*|gta9wifi:*|*:SM-X11*) : > /data/oneos_audio_rt ;; esac
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*|gta9:*|gta9wifi:*|gta11wifi:*|*:SM-X11*|*:SM-X13*) : > /data/oneos_audio_rt ;; esac
+# 0.5.77 (owner 12-16, One UI 9.5 beta 3 on the A36: the speaker "laggy and stuck", distorted, screeching, dropping
+# out, Dolby on or off): init gives the audioserver the real-time limit its own audioserver.rc asks for (rlimit
+# rtprio 10 10); started from here it had 0, so its FastMixer threads (one 0.5 ms mix per period) could not make
+# themselves SCHED_FIFO and ran as ordinary threads: 7,282 underruns in one session. chrt -f 3 on them live ended
+# the screeching. Every guest now gets the image's own rtprio line (the Tab S9 FE / Tab A9 keep their 99);
+# ONEOS_GUEST_AUDIO_RTPRIO=0 starts it as before.
+AS_RTPRIO=$(sed -n 's/^[[:space:]]*rlimit[[:space:]][[:space:]]*rtprio[[:space:]][[:space:]]*\([0-9][0-9]*\)[[:space:]].*/\1/p' /system/etc/init/audioserver.rc 2>/dev/null | head -n 1)
+as_rtprio() {
+    if [ -f /data/oneos_audio_rt ]; then ulimit -r 99 2>/dev/null
+    elif [ "${ONEOS_GUEST_AUDIO_RTPRIO:-1}" = 1 ] && [ -n "$AS_RTPRIO" ]; then ulimit -r "$AS_RTPRIO" 2>/dev/null
+    fi
+}
+[ -n "$AS_RTPRIO" ] && [ "${ONEOS_GUEST_AUDIO_RTPRIO:-1}" = 1 ] && echo "[Pivoted Root] audioserver real-time limit $AS_RTPRIO (its audioserver.rc)"
 if [ -f /data/guest_audio.flag ]; then
     echo "[Pivoted Root] Starting guest audioserver..."
     mkdir -p /data/misc/audioserver && chown 1041:1005 /data/misc/audioserver && chmod 0700 /data/misc/audioserver
@@ -1770,7 +1802,7 @@ if [ -f /data/guest_audio.flag ]; then
             done' oneos_a2dp_watch "$BB" "$_a2dp_sam" "$_a2dp_aidl" "$_a2dp_sw" "$_a2dp_mtk_aidl" >> /data/oneos_a2dp.log 2>&1 &
         echo "[Pivoted Root] A2DP: Bluetooth stream watch on (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw mtk_aidl=$_a2dp_mtk_aidl; /data/oneos_a2dp.log)"
     fi
-    ([ -f /data/oneos_audio_rt ] && ulimit -r 99 2>/dev/null; exec /system/bin/audioserver) > /dev/null 2>&1 &
+    (as_rtprio; exec /system/bin/audioserver) > /dev/null 2>&1 &
     AS_PID=$!
     echo "[Pivoted Root] guest audioserver PID: $AS_PID (registers once the guest framework is up)"
     echo "=== $(date '+%F %T') session: guest audioserver $AS_PID" >> /data/audio_keeper.log
@@ -1823,7 +1855,7 @@ if [ -f /data/guest_audio.flag ]; then
             if ! alive $as; then
                 [ $d -lt 3 ] || break
                 d=$((d + 1)); sleep 2; t=$((t + 2))
-                ([ -f /data/oneos_audio_rt ] && ulimit -r 99 2>/dev/null; exec /system/bin/audioserver) > /dev/null 2>&1 & as=$!
+                (as_rtprio; exec /system/bin/audioserver) > /dev/null 2>&1 & as=$!
                 echo "$(date +%T) guest audioserver died before it registered (${t}s); started again as $as ($d of 3)"
                 continue
             fi
@@ -2411,7 +2443,7 @@ while [ $i -lt 300 ]; do
 done
 echo "$(date +%T) no disabled active A2DP session in 300 s" >> "$LOG"
 
-case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) ;; *) exit 0 ;; esac
+case "${ONEOS_PROFILE:-}" in gta9|gta9wifi|gta11wifi) ;; *) exit 0 ;; esac
 # Second watch: APM error=1 path (gta9/gta9wifi MT8781).
 # AudioPolicyManager logs "APM failed to make available A2DP device error=1"
 # and active_a2dp_devices stays empty even though A2DP is CONNECTED.
@@ -2452,6 +2484,19 @@ for d in "/system_ext/bin/cotad" "/system_ext/bin/oplus_defrag"; do
     "$d" > /dev/null 2>&1 &
     echo "[Pivoted Root] $(basename "$d") PID: $!"
 done
+# One UI 9.5's image tag database (Samsung's "kumiho", imgtagdbserver.rc: "interface aidl imgtagdbserver",
+# disabled, user system_kumiho_tag). The phones' One UI 9 has no such service, so its init refused every
+# ctl.interface_start, and Google Messages waited for it in a loop: once a second for the whole session,
+# three refused starts a second (A36 beta 3, 12-17: 1422 in the log buffer). Started here as the image's
+# init would. ONEOS_GUEST_IMGTAGDB=0 leaves it.
+if [ "${ONEOS_GUEST_IMGTAGDB:-1}" = 1 ] && [ -x /system/bin/imgtagdbserver ] && [ -f /system/etc/init/imgtagdbserver.rc ] &&
+   [ -z "$(getprop init.svc.imgtagdbserver)" ] && [ -n "$BB" ] && [ -x "$BB" ] &&
+   grep -q '^system_kumiho_tag:' /system/etc/passwd 2>/dev/null; then
+    mkdir -p /data/system/kumiho_imgtagdb && chown system_kumiho_tag:system_kumiho_tag /data/system/kumiho_imgtagdb &&
+        chmod 700 /data/system/kumiho_imgtagdb
+    $BB setsid $BB setuidgid system_kumiho_tag /system/bin/imgtagdbserver > /dev/null 2>&1 < /dev/null &
+    echo "[Pivoted Root] imgtagdbserver PID: $! (One UI's init has no such service)"
+fi
 
 # Overlay idmaps. idmap2 refuses the GSI's product overlays because framework-res
 # does not declare the targeted resources as overlayable, so OMS ends up with no
@@ -2715,7 +2760,7 @@ if [ "$(cat /data/oneos_fold_mode 2>/dev/null)" = layout ] && [ "${ONEOS_GUEST_F
 fi
 if { [ "${ONEOS_PROFILE:-}" = f8 ] && [ "$(getprop ro.product.model)" = SM-F971B ] || [ "${ONEOS_PROFILE:-}" = f8u ] ||
      case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-*:*|*:SM-X510|*:SM-X516*) true ;; *) false ;; esac; } &&
-   grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop &&
+   grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' /system/build.prop &&
    [ ! -e /data/.oneui95-fold8-taskbar ] && [ ! -L /data/.oneui95-fold8-taskbar ]; then
     FOLD8_TASKBAR=1
 fi
@@ -2784,7 +2829,7 @@ fi
 # 0.5.57 (owner: "enable the hidden features in the beta like the nowbar"): every One UI 9.5 guest, not only the
 # Fold8/F8U and the Tabs. ONEOS_GUEST_NOWBAR=0 leaves it.
 if [ "${ONEOS_GUEST_NOWBAR:-1}" = 1 ] &&
-   grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop 2>/dev/null; then
+   grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' /system/build.prop 2>/dev/null; then
     $BB sh -c '
         key=enable_notification_nowbar_test
         self=$(readlink /proc/self/ns/mnt)
@@ -2976,7 +3021,7 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ]; then
     hp=$(sed -n 's/.*dolby_profile=\([0-9]*\).*/\1/p' /data/oneos_host_dolby 2>/dev/null | head -n 1)
     { [ -z "$hp" ] || [ "$hp" = 0 ]; } && hp=2
     [ "$he" = 0 ] || he=1
-    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) he=0; hp=5 ;; esac
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi|gta11wifi) he=0; hp=5 ;; esac
     if [ ! -f /data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf ] &&
        { [ ! -f /data/oneos_dolby.conf ] || grep -q "^# OneOS: One UI" /data/oneos_dolby.conf; }; then
         printf '# OneOS: One UI s Dolby (Auto as Music)\nenable=%s\nprofile=%s\n' "$he" "$hp" > /data/oneos_dolby.conf
@@ -4130,6 +4175,69 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
         rm -rf "$ADC/dalvik-cache" "$ADC/cache-info.xml" "$ADC/oneos_gc"
         echo "[Pivoted Root] odrefresh: artifacts made for another collector removed ($GCNOW now; their concurrent-copying ${CCHAVE:-unknown}, the zygote's $CCWANT)"
     fi
+    # 0.5.80 (owner, A36 One UI 9.5 beta 3, after the audio fix: "still jittery and laggy", the phone warm): the boot
+    # image compiled with a profile for jars OneOS replaced. odrefresh builds the boot image speed-profile from the
+    # image's /system/etc/boot-image.prof, which names each jar's dex checksum; framework_patched.jar has others, so
+    # dex2oat dropped every framework.jar entry (profman: 31,810 of them resolve against the image's framework.jar,
+    # none against OneOS's) and compiled none of the framework: boot.oat 5.5 MB for the whole boot class path (One UI
+    # 9.0 on the phone: 14 MB for its ART jars alone + 9 MB for framework.jar), every ViewRootImpl method without
+    # code, View/layout/drawing interpreted in every app, system_server's young collections every 3-5 s. The same
+    # profile, rebuilt for OneOS's jars: profman reads it against the image's own jars (OneOS's binds peeled off in a
+    # private mount namespace) and writes it again for the bound ones; bound over the image's for odrefresh. A36 live
+    # (12-16): boot.oat 14.5 MB, system_server 1 young collection in 2 minutes of use instead of ~24, CPUs 52 C
+    # instead of 66-70, "Much better". Every guest (owner: "same stuff for old or low/mid range devices", F55 ColorOS
+    # "laggy again" 12-12): OneOS binds its framework.jar in all of them. ONEOS_GUEST_BOOT_PROFILE=0 keeps the image's.
+    BPKEY=""
+    case "${ONEOS_GUEST_BOOT_PROFILE:-}" in
+        0|1) ;;
+        *) ONEOS_GUEST_BOOT_PROFILE=1 ;;
+    esac
+    PM=/apex/com.android.art/bin/profman
+    BPI=/system/etc/boot-image.prof
+    if [ "$ONEOS_GUEST_BOOT_PROFILE" = 1 ] && [ -f "$BPI" ] && [ -x "$PM" ]; then
+        BCPJ=$(printf '%s' "${BOOTCLASSPATH:-}" | tr ':' ' ')
+        # The boot class path jars OneOS binds over the image's.
+        BOUND=$(for j in $BCPJ; do awk -v j="$j" '$5 == j { print j; exit }' /proc/self/mountinfo; done)
+        PA=""
+        for j in $BCPJ; do [ -f "$j" ] && PA="$PA --apk=$j --dex-location=$j"; done
+        if [ -n "$BOUND" ]; then
+            rm -f /data/oneos_boot-image.txt
+            # The image's own jars and profile, in a mount namespace of its own (gone with it).
+            BB=$BB BOUND="$BOUND" BPI=$BPI PM=$PM PA="$PA" "$BB" unshare -m /system/bin/sh -c '
+                "$BB" mount --make-rprivate / 2>/dev/null || exit 1
+                for m in $BOUND "$BPI"; do
+                    n=0
+                    while [ $n -lt 4 ] && awk -v m="$m" "\$5 == m { f = 1 } END { exit !f }" /proc/self/mountinfo; do
+                        "$BB" umount -l "$m" 2>/dev/null || break
+                        n=$((n + 1))
+                    done
+                done
+                exec "$PM" --dump-classes-and-methods --profile-file="$BPI" $PA > /data/oneos_boot-image.txt 2>/dev/null' 2>/dev/null
+            bpn=$(wc -l < /data/oneos_boot-image.txt 2>/dev/null)
+            bpk=$( { cat /data/oneos_boot-image.txt; for j in $BOUND; do ls -lnL "$j" 2>/dev/null | awk '{ print $5, $6, $7, $NF }'; done; } 2>/dev/null | cksum | awk '{ print $1 "-" $2 }')
+            if [ "${bpn:-0}" -gt 0 ]; then
+                if [ "$(cat /data/oneos_boot-image.key 2>/dev/null)" != "$bpk" ] || [ ! -s /data/oneos_boot-image.prof ]; then
+                    rm -f /data/oneos_boot-image.prof /data/oneos_boot-image.key
+                    "$PM" --create-profile-from=/data/oneos_boot-image.txt $PA --reference-profile-file=/data/oneos_boot-image.prof \
+                        --output-profile-type=boot >/dev/null 2>&1 && echo "$bpk" > /data/oneos_boot-image.key
+                fi
+                bpr=$("$PM" --dump-classes-and-methods --profile-file=/data/oneos_boot-image.prof $PA 2>/dev/null | wc -l)
+                bpo=$("$PM" --dump-classes-and-methods --profile-file="$BPI" $PA 2>/dev/null | wc -l)
+                if [ "${bpr:-0}" -eq "$bpn" ] && chmod 644 /data/oneos_boot-image.prof &&
+                   { chcon u:object_r:system_file:s0 /data/oneos_boot-image.prof 2>/dev/null; true; } &&
+                   "$BB" mount --bind /data/oneos_boot-image.prof "$BPI"; then
+                    BPKEY=$bpk
+                    echo "[Pivoted Root] boot profile: rebuilt for OneOS's $(echo $BOUND | tr ' ' '\n' | sed 's|.*/||' | tr '\n' ' ')($bpr entries resolve, the image's $bpo)"
+                else
+                    rm -f /data/oneos_boot-image.key
+                    echo "[Pivoted Root] boot profile: !!! not rebuilt ($bpn entries read, ${bpr:-0} resolve in the new one); the image's kept"
+                fi
+            else
+                echo "[Pivoted Root] boot profile: !!! the image's could not be read against its own jars; kept"
+            fi
+            rm -f /data/oneos_boot-image.txt
+        fi
+    fi
     # The jars the artifacts are made from (the boot class path's and the system
     # server's: size, time and path). Only for the case below where odrefresh
     # itself cannot say whether its artifacts are current.
@@ -4139,6 +4247,30 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
     t0=$(date +%s)
     # What was there before this start (A26 R3179: boot.oat gone at a later start, the cause not in the report).
     echo "--- before: boot.art $([ -f "$ADC/dalvik-cache/arm64/boot.art" ] && echo present || echo absent), $(ls "$ADC/dalvik-cache/arm64" 2>/dev/null | wc -l) arm64 files, cache-info.xml $([ -f "$ADC/cache-info.xml" ] && echo present || echo absent), oneos_gc '$(cat "$ADC/oneos_gc" 2>/dev/null)'" > /data/odrefresh.log
+    if [ -f "$ADC/dalvik-cache/arm64/boot.art" ]; then
+        # odrefresh --compile checks the jars against its cache-info.xml, not the profile, and took artifacts made from
+        # other jars as current (A36 12-16: "current in 0 s" after services.jar changed, the old odex mapped). A new
+        # profile, or jars other than the ones the artifacts were made from: all of it. Marked first, so a compile the
+        # timeout cuts is finished by --compile at the next start instead of started again.
+        why=""
+        if [ -n "$BPKEY" ] && [ "$(cat "$ADC/oneos_bootprof" 2>/dev/null)" != "$BPKEY" ]; then
+            why="the boot profile is new or changed"
+        elif [ -n "$JARS" ] && [ -f "$ADC/oneos_jars" ] && [ "$(cat "$ADC/oneos_jars" 2>/dev/null)" != "$JARS" ]; then
+            why="the jars are not the ones the artifacts were made from"
+        fi
+        if [ -n "$why" ]; then
+            echo "--- $why: --force-compile" >> /data/odrefresh.log
+            [ -n "$BPKEY" ] && echo "$BPKEY" > "$ADC/oneos_bootprof"
+            [ -n "$JARS" ] && echo "$JARS" > "$ADC/oneos_jars"
+            nice -n 10 timeout 300 "$ODR" --force-compile >> /data/odrefresh.log 2>&1; rc=$?
+        else
+            nice -n 10 timeout 300 "$ODR" --compile >> /data/odrefresh.log 2>&1; rc=$?
+        fi
+    else
+        # No boot image of the guest's own: --compile would build only part of it and the step below would compile all
+        # of it again (R3179: 69 s, the first pass wasted).
+        rc=none
+    fi
     # odrefresh takes the image's own primary boot image as usable and compiles only
     # the mainline extension on top of it, which dex2oat cannot load (OneOS's
     # framework.jar), and aborts with SIGABRT in InitWithoutImage (0 files). When no
@@ -4161,6 +4293,10 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
     fi
     case "$rc" in
         0|80) [ -n "$JARS" ] && [ -f "$ADC/dalvik-cache/arm64/boot.art" ] && echo "$JARS" > "$ADC/oneos_jars" ;;
+    esac
+    # The profile the boot image was made with (none: the image's).
+    case "$rc" in
+        80) if [ -n "$BPKEY" ] && [ -f "$ADC/dalvik-cache/arm64/boot.art" ]; then echo "$BPKEY" > "$ADC/oneos_bootprof"; else rm -f "$ADC/oneos_bootprof"; fi ;;
     esac
     CCHAVE=$(boot_cc)
     # Once more only while the whole step stays near the 300 s the zygote waits for.
@@ -4681,7 +4817,8 @@ rm -f /data/resetprop 2>/dev/null || true
 # so SystemUI uses single-column Quick Settings and a centered lockscreen clock, plus MediaTek MT8781
 # vendor-maximum CPU/GPU clocks (no overclock) and conservative swap tuning. Vendor thermal policy remains active.
 case "${ONEOS_PROFILE:-}" in
-    gta9|gta9wifi)
+    # 0.5.77: the Galaxy Tab A11 (gta11wifi, SM-X130) has the same MT8781 and 800x1340 213 dpi screen.
+    gta9|gta9wifi|gta11wifi)
         # MT8781 is Mali-G57, not Adreno/kgsl. Do not force SkiaGL: upstream
         # guest_props.sh also leaves Vulkan RenderEngine enabled for Mali.
         echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true

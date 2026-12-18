@@ -1396,3 +1396,48 @@ brightness slider, both fixed, **testing required**. **HyperOS on the Galaxy A56
 stuck at the logo, fixed, **testing required**. **Sound in Pixel 18 on the S24 Ultra** and **Back to One UI on the
 Galaxy E55** (failsafe restart), fixed, **testing required**. The A26's first start compiles once instead of twice,
 and ColorOS's performance service is declared again.
+
+New in 0.5.75: **Fingerprint on phones with Samsung's older fingerprint service** (F55/E55, S23 FE, S22s): OneOS
+now tells the sensor about the finger the way One UI does, so it captures; confirmed in ColorOS on the F55, and the
+same fix is in HyperOS, Pixel 18, Evolution X, LineageOS, PixelOS and Nothing OS on these phones, **testing
+required**. On the F55 the screen also goes to full brightness while the finger is on the sensor (it only read at
+full brightness before), **testing required**. On the S23 FE the white circle is drawn at the sensor's measured
+place and lights again, **testing required**. **HyperOS 4 Global on the Galaxy S23 FE** (One UI 8), **testing
+required**. **Screen lock in the Pixel systems on the Galaxy Z Fold8 and S Ultra**: every PIN was refused; fixed,
+**testing required**. **"Update" after every return** (Galaxy A26 and other Exynos phones, and some Pixel 18 and
+ColorOS sessions): files OneOS writes during a session made the app think its files had changed; fixed. **ColorOS on
+the Galaxy S23**: apps you remove stay removed, and Bluetooth audio, from AurelioMo's pull request, **testing
+required**. **One UI systems**: Samsung's sound engine when the system's own differs from the phone's, and Motion
+smoothness set to Standard stays at 60 Hz, from nafta121's pull requests, **testing required**. Back to One UI
+finishes faster. **ColorOS on Snapdragon Galaxies** shows the right chip name in About device. **Languages**:
+Simplified and Traditional Chinese (CuteCatGYH) and Turkish (kyoyacchi), and an updated Russian translation. Free up
+space lists the old copies again after another OneOS job ends.
+
+New in 0.5.76: **ColorOS lag after updating** (S23 FE and others): after an update OneOS re-optimizes ColorOS's
+launcher, SystemUI and Settings once; on some phones that ran before the system could list its apps, found nothing,
+and still counted as done, so apps opened and closed slowly. It now waits for the system and runs once more on every
+phone where it was skipped. **Wired headphones in LineageOS and other AOSP systems on MediaTek Galaxies** (A15 and
+similar): the 3.5 mm jack was never detected; fixed from the second start after updating, **testing required**.
+**Fingerprint brightness on the S23 FE** where the brightness bridge hands the screen to the system, **testing
+required**. **Galaxy M33 5G** (One UI 8): the A33's systems, **testing required**.
+
+New in 0.5.77: **Galaxy Tab A11 (SM-X130, Wi-Fi)** on One UI 9 (testing): OxygenOS 17 for tablets and One UI 9.5,
+from MasonJCole's probe report. It shares the Galaxy Tab A9's MediaTek chip and screen, so it gets the Tab A9's
+screen size, graphics and Bluetooth audio fixes. **Fingerprint on the S23 FE (ColorOS)**: the screen now stays at full
+brightness for as long as the finger is on the sensor (it rose, then dropped back). Note: since 0.5.71 the systems
+keep their own face and fingerprints, so earlier ones have to be added again in each system. **Galaxy S23
+(docomo, SC-51D)** on One UI 9: the S23's systems, testing required. **One UI 9.5 beta 3** (S948BXXU7ZZLC) with
+Google's Scam detection and Fake call detection, call recording, Live Translate, Bixby text call and Messages
+categories (each can be turned off in OneOS), Gallery Shorts, Now Brief and Now Nudge; no speaker stutter, vibration,
+Device Care battery usage, Settings' NFC page, Samsung Wallet's payment PIN. **OriginOS on the Galaxy A36**: no longer
+laggy or hot, 120 Hz, touch boost, vibration. **ColorOS**: brightness on MediaTek Galaxies, smooth app open/close on
+the S23 FE and F55, two crash-looping apps off. **Bluetooth audio** on the S25 family and S24 Ultra (earbuds, not the speaker) and, from digoxi's pull
+request, on the S22s, A25 and A33, testing required. Face unlock with a stale face, wired headphones from the first start
+on MediaTek Galaxies. Advanced: Save logs after each session.
+
+New in 0.5.78: **One UI 9.5 starts again**: on 0.5.77 the new call and Messages features reached One UI's own
+carrier settings and the safety check stopped the start (fixed; the five switches can be on again). **Galaxy M47 5G** on One UI 9, from Ravanbro's pull request: the Galaxy A27's systems (same
+Snapdragon chip as the A36), testing required. **VPNs** that allow bypassing no longer leak in the systems (CuteCatGYH's
+pull request). **Host apps** in the systems on phones with KernelSU modules (Ravanbro). **Heat limiter** in the
+systems no longer fails when the system's process is not up yet (S24 FE ColorOS). Smoother display threads in the
+AOSP systems on 120 Hz Snapdragon phones (digoxi).

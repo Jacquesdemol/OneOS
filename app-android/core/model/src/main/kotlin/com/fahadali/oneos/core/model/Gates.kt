@@ -514,6 +514,8 @@ object SwitchGates {
         return if (f.sdk in sdks) {
             Finding(ID_ANDROID, Level.OK, "Android ${AndroidRelease.name(f.sdk)}", "SDK ${f.sdk}, the same as the image.")
         } else if (experimental) {
+            // 0.5.57 (owner: "bring COS and OneUI 9.5 to S22 series and others on OneUI 8/8.5 to ... Stable"): the
+            // pair passes like a same-version system, no warning or tick; its sets read One UI 8's codes at runtime.
             Finding(
                 ID_ANDROID, Level.OK, "Android $have",
                 "This phone runs Android $have (SDK ${f.sdk}); this system's OneOS files are made for it.",
