@@ -98,6 +98,7 @@
     <string name="space_card_old">Старые копии</string>
     <string name="space_old_line">При новой настройке системы предыдущая сохраняется как старая копия. Удалите её, чтобы освободить место.</string>
     <string name="space_listing">Поиск старых копий…</string>
+    <string name="space_waiting">Ждём, пока закончится другая задача OneOS…</string>
     <string name="space_not_read">Не удалось прочитать список старых копий</string>
     <string name="space_not_read_line">Попробуйте нажать «Проверить снова». Причина указана в разделе «Подробнее».</string>
     <string name="space_none">Старых копий нет</string>
