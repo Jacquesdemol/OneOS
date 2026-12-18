@@ -80,19 +80,25 @@ if [ -n "$SHARE_DIRS" ]; then
         echo "[Pivoted Root] Shared folders: One UI's storage not reachable ($SRC); this session keeps its own"
     fi
 fi
-# OneOS: stash resetprop and host sdk_full before unmounting /postinstall so we can
-# switch ro.build.version.sdk_full after host netd restarts and before guest zygote starts.
-case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
-for _rp in /postinstall/data/adb/ksud /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop; do
-    if [ -x "$_rp" ]; then
-        cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
-        _h_sdk_full=$(getprop ro.build.version.sdk_full)
-        [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
-            echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
-        break
-    fi
-done
-;; esac
+# OneOS: stash resetprop and host sdk/sdk_full before unmounting /postinstall so we can
+# shield host netd's libnetd_updatable_init (e.g. com.android.tethering@374252000 on One UI 8)
+# from seeing guest SDK 37/37.0 during ctl.restart netd, and switch sdk_full before guest zygote.
+_NETD_HOST_SDK=$(sed -n 's/^ro\.build\.version\.sdk=//p' /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null | head -n 1)
+_NETD_HOST_SDK_FULL=$(sed -n 's/^ro\.build\.version\.sdk_full=//p' /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null | head -n 1)
+if [ -n "$_NETD_HOST_SDK" ] || case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac; then
+    for _rp in /postinstall/data/adb/ksu/bin/resetprop /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop /postinstall/data/adb/ksud; do
+        if [ -x "$_rp" ]; then
+            cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
+            case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+                _h_sdk_full=$(getprop ro.build.version.sdk_full)
+                [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
+                    ! grep -q '^ro\.build\.version\.sdk_full=' /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null && \
+                    echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
+            ;; esac
+            break
+        fi
+    done
+fi
 $BB umount -l /postinstall 2>/dev/null
 if awk '$5 ~ "^/postinstall(/|$)"' /proc/self/mountinfo | grep -q .; then
     echo "[Pivoted Root] FATAL: host mounts still under /postinstall. Not starting the guest."
@@ -2536,6 +2542,18 @@ echo "[Pivoted Root] App storage sweeper started..."
 # zygote sockets are removed just below, before the guest's launcher binds
 # its own. Wifi is already down while the guest boots.
 echo "[Pivoted Root] Restarting the host netd for a fresh DNS resolver..."
+_NETD_SHIELD=0
+_NETD_GUEST_SDK=""
+_NETD_GUEST_SDK_FULL=""
+if [ -x /data/resetprop ] && [ -n "$_NETD_HOST_SDK" ]; then
+    _NETD_GUEST_SDK=$(getprop ro.build.version.sdk)
+    _NETD_GUEST_SDK_FULL=$(getprop ro.build.version.sdk_full)
+    if [ "$_NETD_HOST_SDK" != "$_NETD_GUEST_SDK" ]; then
+        /data/resetprop -n ro.build.version.sdk "$_NETD_HOST_SDK" 2>/dev/null || true
+        [ -n "$_NETD_HOST_SDK_FULL" ] && /data/resetprop -n ro.build.version.sdk_full "$_NETD_HOST_SDK_FULL" 2>/dev/null || true
+        _NETD_SHIELD=1
+    fi
+fi
 setprop ctl.restart netd
 n=0
 while [ $n -lt 50 ]; do
@@ -2544,6 +2562,12 @@ while [ $n -lt 50 ]; do
     n=$((n + 1)); sleep 0.2
 done
 echo "[Pivoted Root] netd: $(getprop init.svc.netd), dnsresolver: $(service check dnsresolver 2>/dev/null | cut -d: -f2) after $((n / 5))s"
+if [ "$_NETD_SHIELD" = 1 ]; then
+    [ -n "$_NETD_GUEST_SDK" ] && /data/resetprop -n ro.build.version.sdk "$_NETD_GUEST_SDK" 2>/dev/null || true
+    [ -n "$_NETD_GUEST_SDK_FULL" ] && [ "$_NETD_GUEST_SDK_FULL" != "$_NETD_HOST_SDK_FULL" ] && \
+        /data/resetprop -n ro.build.version.sdk_full "$_NETD_GUEST_SDK_FULL" 2>/dev/null || true
+    echo "[Pivoted Root] netd SDK shield: host $_NETD_HOST_SDK/${_NETD_HOST_SDK_FULL:-?} during restart -> restored $(getprop ro.build.version.sdk)/$(getprop ro.build.version.sdk_full)"
+fi
 setprop ctl.stop zygote 2>/dev/null || true
 [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
 setprop ctl.stop bootanim 2>/dev/null || true
