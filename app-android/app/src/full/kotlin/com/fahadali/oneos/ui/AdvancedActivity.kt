@@ -73,6 +73,7 @@ class AdvancedFragment : CardsFragment() {
         Cards.row(system, OuiIcons.drawable.ic_oui_refresh, getString(R.string.prepare_title), getString(R.string.advanced_setup_summary), open(PrepareActivity::class.java))
         Cards.row(system, OuiIcons.drawable.ic_oui_folder_open, getString(R.string.image_title), getString(R.string.advanced_file_summary), open(ImageActivity::class.java))
         Cards.row(system, OuiIcons.drawable.ic_oui_manage_storage_outline, getString(R.string.space_title), spaceSummary(), open(OldStagesActivity::class.java))
+        Cards.row(system, OuiIcons.drawable.ic_oui_settings_outline, "Perfil do Guest & Espaço", "DPI, Hz, perfil térmico, Wi-Fi, clipboard e Raio-X de disco", open(Phase2SettingsActivity::class.java))
         // Remove OneOS data (0.4.25): everything OneOS put on the phone, after root checks it all.
         val removing = RemoveJob.state
         if (removing.busy) {

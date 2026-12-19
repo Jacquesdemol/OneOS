@@ -249,6 +249,16 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
             app,
             SessionPrefs.Launch(sid, dryRun, profile.id, image.id, System.currentTimeMillis(), SystemClock.elapsedRealtime(), logsCollected = false),
         )
+        if (!dryRun) {
+            val gcfg = GuestConfigStore.load(app, image.id)
+            DiskMaintenanceJob.syncConfigAndThermal(gcfg)
+            if (gcfg.continuity.clipboardBridge) {
+                DiskMaintenanceJob.stageClipboardFromHost(app, gcfg.continuity.clipboardTtlSec)
+            }
+            if (gcfg.continuity.wifiSyncEnabled && !gcfg.continuity.wifiSyncDone) {
+                DiskMaintenanceJob.exportWifiNow(app, gcfg)
+            }
+        }
         if (!dryRun) com.fahadali.oneos.report.UsageCheckIn.switchStarted(app)
         update(state.copy(detail = AppText.get(R.string.job_launch_root_switch)))
         val features = GuestFeatures.optionsForLaunch(app, profile, image.id)

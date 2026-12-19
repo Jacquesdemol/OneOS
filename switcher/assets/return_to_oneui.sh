@@ -722,6 +722,15 @@ if [ -f "$S/host_state.before" ]; then
     tail -n 1 "$S/host_state.log" | grep -q "unchanged" && echo "Host state unchanged" || echo "!!! Host state changed: see $S/host_state.log"
 fi
 
+if [ -f $S/apk_ro_binds.list ] && [ ! -L $S/apk_ro_binds.list ]; then
+    awk '{ lines[NR] = $0 } END { for (i = NR; i >= 1; i--) print lines[i] }' $S/apk_ro_binds.list | while IFS= read -r _bm; do
+        [ -n "$_bm" ] || continue
+        $BB umount "$_bm" 2>/dev/null || $BB umount -l "$_bm" 2>/dev/null || true
+    done
+    rm -f $S/apk_ro_binds.list
+    echo "Phase 2: unmounted apk_only read-only binds"
+fi
+[ -x $S/continuity_bridge.sh ] && /system/bin/sh $S/continuity_bridge.sh clip-sweep "$S" >/dev/null 2>&1 || true
 echo "=== [2/4] $(date +%T) Unmounting Container Overlays ==="
 # OneOS: never unmount through a glob of the rootfs. The guest image's top
 # level has absolute symlinks (system_ext -> /system/system_ext, product,

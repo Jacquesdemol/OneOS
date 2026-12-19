@@ -4508,6 +4508,12 @@ while true; do
             fi
             if [ $WIFI_VERBOSE = 1 ]; then WV=enabled; else WV=disabled; fi
             timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd wifi set-verbose-logging \$WV >/dev/null 2>&1
+            if [ -x $STAGE/continuity_bridge.sh ] && [ -f $STAGE/runtime/wifi_sync.tsv ]; then
+                /system/bin/sh $STAGE/continuity_bridge.sh wifi-apply-guest "$STAGE" "$BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh" >> $STAGE/logs/phase2.log 2>&1 || true
+            fi
+            if [ -x $STAGE/continuity_bridge.sh ]; then
+                /system/bin/sh $STAGE/continuity_bridge.sh clip-sweep "$STAGE" >/dev/null 2>&1 || true
+            fi
             echo \"[UI Activator] wifi: verbose logging \$WV -> \$(timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd wifi is-verbose-logging 2>&1 | head -1)\"
             # Window-level blur (run 44, owner): guest_props.sh tells SurfaceFlinger
             # blur is supported, but the Pixel kept \"Allow window-level blurs\" off
@@ -7135,7 +7141,18 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
             fi
         fi
         if [ -n \"\$sk\" ] && [ $HEAT_CAP = 1 ]; then
-            new=\$(awk -v s=\"\$sk\" -v l=\$lvl 'BEGIN { t[1] = 45; t[2] = 47; t[3] = 50; while (l < 3 && s >= t[l + 1]) l++; while (l > 0 && s < t[l] - 2) l--; print l }')
+            _tp=balanced
+            [ -f $STAGE/thermal_profile.active ] && [ ! -L $STAGE/thermal_profile.active ] && _tp=\$(cat $STAGE/thermal_profile.active 2>/dev/null)
+            case \"\$_tp\" in
+                cool_battery) _t1=39; _t2=41; _t3=43; _hy=2;   _l1=85;  _b1=70; _g1=80;  _s1=70; _l2=75; _b2=55; _g2=65; _s2=60; _l3=65; _b3=45; _g3=55; _s3=45 ;;
+                performance)  _t1=45; _t2=47; _t3=50; _hy=1.5; _l1=100; _b1=95; _g1=100; _s1=90; _l2=95; _b2=85; _g2=95; _s2=80; _l3=85; _b3=70; _g3=80; _s3=65 ;;
+                *)            _t1=43; _t2=45; _t3=48; _hy=2;   _l1=95;  _b1=85; _g1=100; _s1=80; _l2=85; _b2=70; _g2=80; _s2=70; _l3=75; _b3=55; _g3=65; _s3=50 ;;
+            esac
+            if [ \"\${_tp_prev:-}\" != \"\$_tp\" ]; then
+                echo \"\$(date +%T) thermal profile: \${_tp_prev:-init} -> \$_tp (thresholds \${_t1}/\${_t2}/\${_t3} C, hyst \${_hy} C)\" >> \$F
+                _tp_prev=\"\$_tp\"; lvl=0
+            fi
+            new=\$(awk -v s=\"\$sk\" -v l=\$lvl -v t1=\$_t1 -v t2=\$_t2 -v t3=\$_t3 -v hy=\$_hy 'BEGIN { t[1] = t1; t[2] = t2; t[3] = t3; while (l < 3 && s >= t[l + 1]) l++; while (l > 0 && s < t[l] - hy) l--; print l }')
             # 0.5.31 + all-charger extension + 0.5.57/0.5.59 warm/dex2oat gate: charging with the screen on.
             # One UI's SSRM holds peak boost clocks back while charging so CPU draw never exceeds PDIC/AFC/PPS
             # input current; apply both direct-charger temperature (44/48 C, 2 C hysteresis) and battery
@@ -7189,7 +7206,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
                 fi
                 [ -n \"\$drift\" ] && full \"skin \$sk C, re-applied cpufreq_limit cap lifted\"
             elif [ \"\$new\" != 0 ] && [ \"\$new\" != \$lvl ]; then
-                case \$new in 1) lpct=95; bpct=85; gpct=100; spct=80 ;; 2) lpct=85; bpct=70; gpct=80; spct=70 ;; *) lpct=75; bpct=55; gpct=65; spct=50 ;; esac
+                case \$new in 1) lpct=\$_l1; bpct=\$_b1; gpct=\$_g1; spct=\$_s1 ;; 2) lpct=\$_l2; bpct=\$_b2; gpct=\$_g2; spct=\$_s2 ;; *) lpct=\$_l3; bpct=\$_b3; gpct=\$_g3; spct=\$_s3 ;; esac
                 c=''
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
                     hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)

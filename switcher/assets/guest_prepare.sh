@@ -14176,4 +14176,70 @@ if [ "$SEXT_MOUNT" = 1 ]; then
         exit 3
     fi
 fi
+# Phase 2 RF-01: Read-only bind-mounts of host APKs for packages listed in
+# $STAGE/data/oneos_bring/.ro_bind.list. Dynamic path resolution avoids hash drift
+# after Play Store updates; oat/ and /data/data remain 100% isolated in the guest.
+RO_LIST="$STAGE/data/oneos_bring/.ro_bind.list"
+RO_REC="$STAGE/apk_ro_binds.list"
+P2_LOG="$STAGE/logs/phase2.log"
+rm -f "$RO_REC"
+if [ -f "$RO_LIST" ] && [ ! -L "$RO_LIST" ] && [ -s "$RO_LIST" ]; then
+    mkdir -p "$STAGE/logs" 2>/dev/null || true
+    while IFS= read -r _pkg || [ -n "$_pkg" ]; do
+        _pkg=$(printf '%s' "$_pkg" | tr -d '\r ')
+        case "$_pkg" in ''|'#'*) continue ;; esac
+        case "$_pkg" in
+            android|com.android.systemui|com.android.settings|com.android.phone|com.android.providers.settings|\
+            com.google.android.gms|com.google.android.gsf|com.android.vending|com.android.webview|\
+            com.google.android.webview|com.fahadali.oneos|com.fahadali.oneos.guest|com.fahadali.oneos.probe)
+                printf '%s [apk_ro_bind] skipped denylisted pkg=%s\n' "$(date '+%F %T')" "$_pkg" >> "$P2_LOG" 2>/dev/null || true
+                continue ;;
+        esac
+        _host_apk=$(pm path "$_pkg" 2>/dev/null | sed -n 's/^package://p' | head -n 1)
+        [ -n "$_host_apk" ] && [ -f "$_host_apk" ] || {
+            echo "apk_only RO bind: $_pkg not installed on host; skipped"
+            printf '%s [apk_ro_bind] missing on host pkg=%s\n' "$(date '+%F %T')" "$_pkg" >> "$P2_LOG" 2>/dev/null || true
+            continue
+        }
+        _hdir=${_host_apk%/*}
+        case "$_hdir" in
+            /data/app/*) ;;
+            *)
+                printf '%s [apk_ro_bind] skipped non-/data/app pkg=%s dir=%s\n' "$(date '+%F %T')" "$_pkg" "$_hdir" >> "$P2_LOG" 2>/dev/null || true
+                continue ;;
+        esac
+        _gdir=$(find "$STAGE/data/app" -maxdepth 3 -type d -name "${_pkg}-*" 2>/dev/null | head -n 1)
+        [ -n "$_gdir" ] && [ -d "$_gdir" ] && [ ! -L "$_gdir" ] || {
+            printf '%s [apk_ro_bind] guest dir not yet installed pkg=%s\n' "$(date '+%F %T')" "$_pkg" >> "$P2_LOG" 2>/dev/null || true
+            continue
+        }
+        _bound=0
+        for _hf in "$_hdir"/*.apk; do
+            [ -f "$_hf" ] && [ ! -L "$_hf" ] || continue
+            _bn=${_hf##*/}
+            _gf="$_gdir/$_bn"
+            [ -f "$_gf" ] && [ ! -L "$_gf" ] || : > "$_gf"
+            if awk -v m="$_gf" '$5 == m { f=1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
+                _bound=$((_bound + 1))
+                continue
+            fi
+            if $BB mount --bind "$_hf" "$_gf" && $BB mount -o remount,ro,bind "$_gf"; then
+                printf '%s\n' "$_gf" >> "$RO_REC"
+                _bound=$((_bound + 1))
+            fi
+        done
+        if [ -d "$_hdir/lib" ] && [ ! -L "$_hdir/lib" ]; then
+            _glib="$_gdir/lib"
+            mkdir -p "$_glib" 2>/dev/null || true
+            if ! awk -v m="$_glib" '$5 == m { f=1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
+                if $BB mount --bind "$_hdir/lib" "$_glib" && $BB mount -o remount,ro,bind "$_glib"; then
+                    printf '%s\n' "$_glib" >> "$RO_REC"
+                fi
+            fi
+        fi
+        printf '%s [apk_ro_bind] pkg=%s host=%s bound_apks=%d\n' "$(date '+%F %T')" "$_pkg" "$_hdir" "$_bound" >> "$P2_LOG" 2>/dev/null || true
+        echo "apk_only RO bind: $_pkg ($_bound apk(s) read-only from host; oat/ and data isolated)"
+    done < "$RO_LIST"
+fi
+
 echo "=== ALL MOUNTS PREPARED SUCCESSFULLY $(date +%T) ==="
