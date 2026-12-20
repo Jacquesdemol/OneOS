@@ -171,7 +171,26 @@ baseline)
         exit 0
     }
     sort "$B/root.unsorted" > "$B/root"
-    sha256sum /sys/fs/selinux/policy > "$B/selinux" || { echo "Guest runtime: baseline: SELinux policy not read; the return will reboot into One UI"; exit 0; }
+    selinux_policy_sha() {
+        _h=""
+        for _try in 1 2 3; do
+            case "$_try" in
+                1) _h=$(sha256sum /sys/fs/selinux/policy 2>/dev/null | awk '{print $1}') ;;
+                2) _h=$(cat /sys/fs/selinux/policy 2>/dev/null | sha256sum 2>/dev/null | awk '{print $1}') ;;
+                3) _h=$(dd if=/sys/fs/selinux/policy bs=4096 2>/dev/null | sha256sum 2>/dev/null | awk '{print $1}') ;;
+            esac
+            case "$_h" in
+                ""|e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855) _h="" ;;
+                *)
+                    [ "${#_h}" -eq 64 ] && { printf '%s\n' "$_h"; return 0; }
+                    _h=""
+                    ;;
+            esac
+        done
+        return 1
+    }
+    _se_sha=$(selinux_policy_sha) || { echo "Guest runtime: baseline: SELinux policy not read; the return will reboot into One UI"; exit 0; }
+    printf '%s  /sys/fs/selinux/policy\n' "$_se_sha" > "$B/selinux"
     awk '{print $1, $2, $6}' /proc/modules | sort > "$B/kernel-modules"
     if [ -f /data/adb/ksu/.allowlist ]; then sha256sum /data/adb/ksu/.allowlist > "$B/allowlist"; fi
     cat /proc/sys/kernel/random/boot_id > "$B/boot"
@@ -187,7 +206,20 @@ verify-return)
     # 0.5.45: which entry changed (4 of 6 phone returns on 0.5.44 fell back to a reboot here with no detail).
     cmp -s "$B/root" "$B/return.root" || { echo 'Guest runtime: host root grants or manager changed:';
         { diff "$B/root" "$B/return.root" 2>/dev/null || true; } | grep '^[-+<>] *[a-z]' | head -n 20 | sed 's/^/    /'; exit 1; }
-    sha256sum -c "$B/selinux" || { echo 'Guest runtime: shared SELinux policy changed'; exit 1; }
+    _se_base=$(awk '{print $1; exit}' "$B/selinux" 2>/dev/null)
+    _se_now=""
+    for _try in 1 2 3; do
+        case "$_try" in
+            1) _se_now=$(sha256sum /sys/fs/selinux/policy 2>/dev/null | awk '{print $1}') ;;
+            2) _se_now=$(cat /sys/fs/selinux/policy 2>/dev/null | sha256sum 2>/dev/null | awk '{print $1}') ;;
+            3) _se_now=$(dd if=/sys/fs/selinux/policy bs=4096 2>/dev/null | sha256sum 2>/dev/null | awk '{print $1}') ;;
+        esac
+        case "$_se_now" in
+            ""|e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855) _se_now="" ;;
+            *) [ "${#_se_now}" -eq 64 ] && break; _se_now="" ;;
+        esac
+    done
+    [ -n "$_se_base" ] && [ "$_se_now" = "$_se_base" ] || { echo 'Guest runtime: shared SELinux policy changed'; exit 1; }
     [ ! -f "$B/allowlist" ] || sha256sum -c "$B/allowlist" || exit 1
     awk '{print $1, $2, $6}' /proc/modules | sort > "$B/return.kernel-modules"
     cmp -s "$B/kernel-modules" "$B/return.kernel-modules" || { echo 'Guest runtime: loaded kernel modules changed'; exit 1; }

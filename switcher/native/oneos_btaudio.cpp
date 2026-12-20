@@ -821,8 +821,28 @@ binder_status_t hidlFactoryTransact(AIBinder*, transaction_code_t code, const AP
         int32_t sessionType = -1;
         AParcel_readInt32(in, &sessionType);
         if (!gHw || !gHwFactoryHandle) return STATUS_FAILED_TRANSACTION;
+        static std::mutex gHwFactoryMu;
+        uint32_t handle = 0;
+        {
+            std::lock_guard<std::mutex> lk(gHwFactoryMu);
+            handle = gHwFactoryHandle;
+        }
         uint8_t sehSt = 1;
-        uint32_t prov = gHw->sehOpenProvider(gHwFactoryHandle, static_cast<uint8_t>(sessionType & 0xff), &sehSt);
+        uint32_t prov = gHw->sehOpenProvider(handle, static_cast<uint8_t>(sessionType & 0xff), &sehSt);
+        if (!prov) {
+            std::lock_guard<std::mutex> lk(gHwFactoryMu);
+            uint32_t refreshed = gHw->getService(oneos_hidl::kSehFactory21, "default");
+            if (!refreshed) refreshed = gHw->getService(oneos_hidl::kSehFactory20, "default");
+            if (refreshed) {
+                uint32_t old = gHwFactoryHandle;
+                gHwFactoryHandle = refreshed;
+                handle = refreshed;
+                if (old && old != refreshed) gHw->releaseHandle(old);
+            }
+            if (handle) {
+                prov = gHw->sehOpenProvider(handle, static_cast<uint8_t>(sessionType & 0xff), &sehSt);
+            }
+        }
         if (!prov) {
             logf("hidl openProvider(type=%d) failed: sehStatus=%u", sessionType, sehSt);
             AStatus* err = AStatus_fromServiceSpecificErrorWithMessage(sehSt ? sehSt : 1, "HIDL sehOpenProvider failed");
@@ -905,6 +925,11 @@ int main(int argc, char** argv) {
         if (!gHwFactoryHandle) {
             logf("hidl: no Samsung HIDL ISehBluetoothAudioProvidersFactory/default; nothing to bridge");
             return 1;
+        }
+        {
+            std::string desc = gHw->getDescriptor(gHwFactoryHandle);
+            logf("hidl: resolved factory handle=%u desc='%s' ping=%d",
+                 gHwFactoryHandle, desc.c_str(), gHw->ping(gHwFactoryHandle) ? 1 : 0);
         }
         factory = AIBinder_new(gHidlFactoryCls, nullptr);
     } else {

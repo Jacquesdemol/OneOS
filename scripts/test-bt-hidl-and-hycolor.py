@@ -33,7 +33,7 @@ def test_bt_hidl_bridge() -> None:
          "oneos_btaudio.cpp must pass FMQ FD zero-copy into AIDL MQDescriptor")
     must("--hidl" in BTA_CPP and "samsung_hidl=" in BTA_CPP,
          "oneos_btaudio.cpp must support --hidl and report samsung_hidl in --check")
-    must('BT_HIDL=1' in SWITCH_SH and 'BT_WATCH="--hidl"' in SWITCH_SH,
+    must('BT_HIDL=1' in SWITCH_SH and 'BT_WATCH="--hidl --watch-replacements"' in SWITCH_SH,
          "oneos_switch.sh must start oneos_btaudio --hidl for Samsung HIDL 2.1 manifests")
     must('ISehBluetoothAudioProviders?Factory' in PREPARE_SH and 'SM8450' in PREPARE_SH,
          "guest_prepare.sh apm_a2dp must support SM8450 and HIDL 2.1 ISehBluetoothAudioProvidersFactory")

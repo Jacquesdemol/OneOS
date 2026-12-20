@@ -1122,7 +1122,14 @@ for p in /proc/[0-9]*; do
     u=0; t=0; pv=0
     for mp in $mps; do
         t=$((t + 1))
-        "$BB" nsenter -t "${p##*/}" -m -- "$BB" mount --make-private "$mp" 2>/dev/null && pv=$((pv + 1))
+        if "$BB" nsenter -t "${p##*/}" -m -- "$BB" mount --make-private "$mp" 2>/dev/null; then
+            pv=$((pv + 1))
+        elif ! "$BB" awk -v mp="$mp" '$5 == mp { for (i = 7; i <= NF && $i != "-"; i++) if ($i ~ /^shared:/) f = 1 } END { exit !f }' "$p/mountinfo" 2>/dev/null; then
+            # File bind-mounts (e.g. ld.config.txt, floating_feature.xml, vold)
+            # that are already private/slave in an app mount namespace can
+            # return EINVAL on --make-private; safe to unmount locally.
+            pv=$((pv + 1))
+        fi
     done
     if [ $pv != $t ]; then
         say "stage mounts in another mount namespace ($n, pid ${p##*/} $(cat "$p/comm" 2>/dev/null)): only $pv of $t could be made private, none unmounted there"

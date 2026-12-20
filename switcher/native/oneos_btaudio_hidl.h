@@ -252,9 +252,9 @@ public:
             closeDevice();
             return false;
         }
-        uint32_t maxThreads = 2;
+        uint32_t maxThreads = 4;
         ioctl(fd_, BINDER_SET_MAX_THREADS, &maxThreads);
-        mapSize_ = 128 * 1024;
+        mapSize_ = 1024 * 1024;
         mapped_ = mmap(nullptr, mapSize_, PROT_READ, MAP_PRIVATE, fd_, 0);
         if (mapped_ == MAP_FAILED) {
             mapped_ = nullptr;
@@ -283,8 +283,8 @@ public:
     }
 
     // Synchronous transaction: Linux binder driver delivers BR_REPLY strictly to
-    // the thread that submitted BC_TRANSACTION_SG (current->transaction_stack).
-    bool transact(uint32_t handle, uint32_t code, HwParcel& req, HwReply& rep) {
+    // the thread that submitted BC_TRANSACTION[_SG] (current->transaction_stack).
+    bool transact(uint32_t handle, uint32_t code, HwParcel& req, HwReply& rep, int forceSg = -1) {
         std::lock_guard<std::mutex> callLock(callMu_);
         if (fd_ < 0) return false;
         rep.ok = false;
@@ -294,27 +294,45 @@ public:
         for (int fd : rep.fds) if (fd >= 0) close(fd);
         rep.fds.clear();
 
+        const bool useSg = (forceSg == 1) ||
+                           (forceSg < 0 && (!req.offsets.empty() || req.totalBuffersSize() > 0));
+        struct {
+            uint32_t cmd;
+            binder_transaction_data td;
+        } __attribute__((packed)) txPlain{};
         struct {
             uint32_t cmd;
             binder_transaction_data_sg sg;
-        } __attribute__((packed)) tx{};
-        tx.cmd = BC_TRANSACTION_SG;
-        tx.sg.transaction_data.target.handle = handle;
-        tx.sg.transaction_data.code = code;
-        tx.sg.transaction_data.flags = TF_ACCEPT_FDS;
-        tx.sg.transaction_data.data_size = req.data.size();
-        tx.sg.transaction_data.offsets_size = req.offsets.size() * sizeof(binder_size_t);
-        tx.sg.transaction_data.data.ptr.buffer = reinterpret_cast<binder_uintptr_t>(req.data.data());
-        tx.sg.transaction_data.data.ptr.offsets = reinterpret_cast<binder_uintptr_t>(req.offsets.data());
-        tx.sg.buffers_size = req.totalBuffersSize();
+        } __attribute__((packed)) txSg{};
+
+        binder_transaction_data td{};
+        td.target.handle = handle;
+        td.code = code;
+        td.flags = TF_ACCEPT_FDS;
+        td.data_size = req.data.size();
+        td.offsets_size = req.offsets.size() * sizeof(binder_size_t);
+        td.data.ptr.buffer = req.data.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(req.data.data());
+        td.data.ptr.offsets = req.offsets.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(req.offsets.data());
+
+        if (useSg) {
+            txSg.cmd = BC_TRANSACTION_SG;
+            memcpy(&txSg.sg.transaction_data, &td, sizeof(td));
+            txSg.sg.buffers_size = req.totalBuffersSize();
+        } else {
+            txPlain.cmd = BC_TRANSACTION;
+            memcpy(&txPlain.td, &td, sizeof(td));
+        }
+
+        const void* wbuf = useSg ? static_cast<const void*>(&txSg) : static_cast<const void*>(&txPlain);
+        const size_t wlen = useSg ? sizeof(txSg) : sizeof(txPlain);
 
         uint8_t rbuf[4096];
         bool sent = false;
         while (fd_ >= 0) {
             binder_write_read bwr{};
             if (!sent) {
-                bwr.write_size = sizeof(tx);
-                bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&tx);
+                bwr.write_size = wlen;
+                bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(wbuf);
                 sent = true;
             }
             bwr.read_size = sizeof(rbuf);
@@ -390,6 +408,7 @@ public:
         binder_write_read bwr{};
         bwr.write_size = sizeof(cmds);
         bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&cmds);
+        std::lock_guard<std::mutex> lk(ioMu_);
         ioctl(fd_, BINDER_WRITE_READ, &bwr);
     }
 
@@ -404,7 +423,26 @@ public:
         binder_write_read bwr{};
         bwr.write_size = sizeof(cmds);
         bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&cmds);
+        std::lock_guard<std::mutex> lk(ioMu_);
         ioctl(fd_, BINDER_WRITE_READ, &bwr);
+    }
+
+    bool ping(uint32_t handle) {
+        HwParcel req;
+        HwReply rep;
+        return transact(handle, kHwTxPing, req, rep, 0);
+    }
+
+    std::string getDescriptor(uint32_t handle) {
+        HwParcel req;
+        HwReply rep;
+        if (!transact(handle, kHwTxInterfaceDescriptor, req, rep, 0)) return {};
+        // HIDL reply: int32 status (0), hidl_string parent buf (ptr obj 0), c-string child buf (ptr obj 1)
+        if (rep.bufs.size() >= 2 && !rep.bufs[1].empty()) {
+            const auto& s = rep.bufs[1];
+            return std::string(reinterpret_cast<const char*>(s.data()), strnlen(reinterpret_cast<const char*>(s.data()), s.size()));
+        }
+        return {};
     }
 
     // Look up a HIDL service via hwservicemanager (handle 0, IServiceManager::get tx 1).
@@ -432,29 +470,58 @@ public:
         return 0;
     }
 
-    // ISehBluetoothAudioProvidersFactory@2.0::sehOpenProvider (tx 1)
+    // ISehBluetoothAudioProvidersFactory@2.0::sehOpenProvider (tx 1) with fallback to
+    // @2.1::sehOpenProvider_2_1 (tx 3) and BC_TRANSACTION_SG if plain BC_TRANSACTION fails.
     uint32_t sehOpenProvider(uint32_t factoryHandle, uint8_t sessionType, uint8_t* outSehStatus) {
-        HwParcel req;
-        req.writeCString(kSehFactory20);
-        req.writeU32(sessionType);
-        HwReply rep;
-        if (!transact(factoryHandle, 1, req, rep) || rep.data.size() < 8) return 0;
-        int32_t st = 0;
-        uint32_t sehSt = 1;
-        memcpy(&st, rep.data.data(), 4);
-        memcpy(&sehSt, rep.data.data() + 4, 4);
-        if (outSehStatus) *outSehStatus = static_cast<uint8_t>(sehSt & 0xff);
-        if (st != 0 || sehSt != 0) return 0;
-        for (binder_size_t off : rep.offsets) {
-            if (off + sizeof(flat_binder_object) <= rep.data.size()) {
-                flat_binder_object fbo{};
-                memcpy(&fbo, rep.data.data() + off, sizeof(fbo));
-                if (fbo.hdr.type == BINDER_TYPE_HANDLE && fbo.handle != 0) {
-                    acquireHandle(fbo.handle);
-                    return fbo.handle;
+        struct Attempt {
+            uint32_t code;
+            const char* iface;
+            int forceSg;
+        } attempts[] = {
+            {1, kSehFactory20, 0},
+            {3, kSehFactory21, 0},
+            {1, kSehFactory20, 1},
+            {3, kSehFactory21, 1},
+        };
+        for (const auto& a : attempts) {
+            HwParcel req;
+            req.writeCString(a.iface);
+            req.writeU32(sessionType);
+            HwReply rep;
+            if (!transact(factoryHandle, a.code, req, rep, a.forceSg)) continue;
+            if (rep.data.size() < 8) {
+                log_("hwbinder: sehOpenProvider tx=%u sg=%d short reply (%zu bytes)", a.code, a.forceSg, rep.data.size());
+                continue;
+            }
+            int32_t st = 0;
+            uint32_t sehSt = 1;
+            memcpy(&st, rep.data.data(), 4);
+            memcpy(&sehSt, rep.data.data() + 4, 4);
+            if (outSehStatus) *outSehStatus = static_cast<uint8_t>(sehSt & 0xff);
+            if (st != 0 || sehSt != 0) {
+                log_("hwbinder: sehOpenProvider tx=%u sg=%d type=%u returned st=%d sehSt=%u", a.code, a.forceSg, sessionType, st, sehSt);
+                return 0;
+            }
+            for (binder_size_t off : rep.offsets) {
+                if (off + sizeof(flat_binder_object) <= rep.data.size()) {
+                    flat_binder_object fbo{};
+                    memcpy(&fbo, rep.data.data() + off, sizeof(fbo));
+                    if (fbo.hdr.type == BINDER_TYPE_HANDLE && fbo.handle != 0) {
+                        acquireHandle(fbo.handle);
+                        if (a.code != 1 || a.forceSg != 0) {
+                            log_("hwbinder: sehOpenProvider succeeded via tx=%u sg=%d (handle=%u)", a.code, a.forceSg, fbo.handle);
+                        }
+                        return fbo.handle;
+                    }
                 }
             }
+            log_("hwbinder: sehOpenProvider tx=%u sg=%d ok but no handle in reply (%zu offs)", a.code, a.forceSg, rep.offsets.size());
+            return 0;
         }
+        std::string desc = getDescriptor(factoryHandle);
+        bool alive = ping(factoryHandle);
+        log_("hwbinder: all sehOpenProvider attempts failed on handle=%u desc='%s' ping=%d type=%u",
+             factoryHandle, desc.c_str(), alive ? 1 : 0, sessionType);
         return 0;
     }
 
@@ -625,6 +692,7 @@ private:
     }
 
     void freeBuffer(binder_uintptr_t ptr) {
+        if (!ptr) return;
         struct {
             uint32_t cmd;
             binder_uintptr_t ptr;
@@ -632,6 +700,7 @@ private:
         binder_write_read bwr{};
         bwr.write_size = sizeof(fb);
         bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&fb);
+        std::lock_guard<std::mutex> lk(ioMu_);
         ioctl(fd_, BINDER_WRITE_READ, &bwr);
     }
 
@@ -643,12 +712,13 @@ private:
         tx.cmd = BC_REPLY_SG;
         tx.sg.transaction_data.data_size = rep.data.size();
         tx.sg.transaction_data.offsets_size = rep.offsets.size() * sizeof(binder_size_t);
-        tx.sg.transaction_data.data.ptr.buffer = reinterpret_cast<binder_uintptr_t>(rep.data.data());
-        tx.sg.transaction_data.data.ptr.offsets = reinterpret_cast<binder_uintptr_t>(rep.offsets.data());
+        tx.sg.transaction_data.data.ptr.buffer = rep.data.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(rep.data.data());
+        tx.sg.transaction_data.data.ptr.offsets = rep.offsets.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(rep.offsets.data());
         tx.sg.buffers_size = rep.totalBuffersSize();
         binder_write_read bwr{};
         bwr.write_size = sizeof(tx);
         bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&tx);
+        std::lock_guard<std::mutex> lk(ioMu_);
         ioctl(fd_, BINDER_WRITE_READ, &bwr);
     }
 
@@ -827,6 +897,7 @@ private:
     std::atomic<bool> running_{false};
     std::thread loopThread_;
     std::mutex callMu_;
+    std::mutex ioMu_;
     std::mutex portMu_;
     std::map<HwPort*, HwPort*> ports_;
 };

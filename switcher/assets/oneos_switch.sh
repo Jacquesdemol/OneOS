@@ -2581,7 +2581,7 @@ else
         # servicemanager says another process registered it (pull request #358).
         BT_WATCH=""
         if [ "$BT_HIDL" = 1 ]; then
-            BT_WATCH="--hidl"
+            BT_WATCH="--hidl --watch-replacements"
             setprop log.tag.BTAudioProviderSession_2_1 SILENT 2>/dev/null || true
         fi
         case "$(getprop ro.product.model):$(getprop ro.soc.model)" in
@@ -4509,10 +4509,10 @@ while true; do
             if [ $WIFI_VERBOSE = 1 ]; then WV=enabled; else WV=disabled; fi
             timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd wifi set-verbose-logging \$WV >/dev/null 2>&1
             if [ -x $STAGE/continuity_bridge.sh ] && [ -f $STAGE/runtime/wifi_sync.tsv ]; then
-                /system/bin/sh $STAGE/continuity_bridge.sh wifi-apply-guest "$STAGE" "$BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh" >> $STAGE/logs/phase2.log 2>&1 || true
+                /system/bin/sh $STAGE/continuity_bridge.sh wifi-apply-guest \"$STAGE\" \"$BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh\" >> $STAGE/logs/phase2.log 2>&1 || true
             fi
             if [ -x $STAGE/continuity_bridge.sh ]; then
-                /system/bin/sh $STAGE/continuity_bridge.sh clip-sweep "$STAGE" >/dev/null 2>&1 || true
+                /system/bin/sh $STAGE/continuity_bridge.sh clip-sweep \"$STAGE\" >/dev/null 2>&1 || true
             fi
             echo \"[UI Activator] wifi: verbose logging \$WV -> \$(timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd wifi is-verbose-logging 2>&1 | head -1)\"
             # Window-level blur (run 44, owner): guest_props.sh tells SurfaceFlinger

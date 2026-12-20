@@ -161,6 +161,24 @@ def test_static_wiring() -> None:
     must("apk_ro_binds.list" in gp and "remount,ro,bind" in gp, "guest_prepare.sh must mount apk_only RO binds")
     must("apk_ro_binds.list" in rt and "clip-sweep" in rt, "return_to_oneui.sh must unmount RO binds and sweep clipboard")
     must("thermal_profile.active" in sw and "wifi-apply-guest" in sw, "oneos_switch.sh must hook thermal_profile & Wi-Fi sync")
+    # Ensure no unescaped double quotes break out of the UIA="..." string (prevents mksh E2BIG).
+    sw_lines = sw.splitlines()
+    u_start = next(i for i, l in enumerate(sw_lines) if l == 'UIA="')
+    u_end = next(i for i in range(u_start + 1, len(sw_lines)) if sw_lines[i] == '"')
+    for i in range(u_start + 1, u_end):
+        l = sw_lines[i]
+        j = 0; in_sub = 0
+        while j < len(l):
+            if l[j] == '\\':
+                j += 2; continue
+            if l[j:j+2] == '$(':
+                in_sub += 1; j += 2; continue
+            if in_sub > 0:
+                if l[j] == '(': in_sub += 1
+                elif l[j] == ')': in_sub -= 1
+                j += 1; continue
+            must(l[j] != '"', f"oneos_switch.sh:{i+1}: unescaped double quote inside UIA string")
+            j += 1
     for s in ("disk_maint.sh", "continuity_bridge.sh", "thermal_profile.sh"):
         must(s in bg, f"{s} must be registered in app/build.gradle.kts")
     must("softprops/action-gh-release@v2" in wf and "contents: write" in wf, "build-release.yml must publish to GitHub Releases")
