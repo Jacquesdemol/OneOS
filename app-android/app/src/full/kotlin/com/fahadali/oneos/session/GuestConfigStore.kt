@@ -24,7 +24,7 @@ object GuestConfigStore {
     }
 
     fun activeGuestId(ctx: Context): String {
-        val stageImage = StageCheck.state.result?.status?.marker?.image
+        val stageImage = StageCheck.state.result?.status?.marker?.imageId
         val lastImage = SessionPrefs.lastLaunch(ctx)?.imageId
         val raw = stageImage?.takeIf { it.isNotBlank() }
             ?: lastImage?.takeIf { it.isNotBlank() }

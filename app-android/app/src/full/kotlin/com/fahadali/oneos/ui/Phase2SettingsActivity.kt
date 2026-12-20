@@ -59,7 +59,7 @@ class Phase2SettingsFragment : CardsFragment() {
         val profile = Cards.section(column, "Perfil da ROM (${cfg.displayName})", rows = true)
         Cards.row(
             profile,
-            OuiIcons.drawable.ic_oui_display_outline,
+            OuiIcons.drawable.ic_oui_phone_outline,
             "DPI",
             cfg.display.dpi?.toString() ?: "Nativo",
         ) { pickDpi(cfg) }
@@ -71,7 +71,7 @@ class Phase2SettingsFragment : CardsFragment() {
         ) { pickRefreshRate(cfg) }
         Cards.row(
             profile,
-            OuiIcons.drawable.ic_oui_device_care_outline,
+            OuiIcons.drawable.ic_oui_battery_filled,
             "Perfil térmico",
             thermalLabel(cfg.performance.thermalProfile),
         ) { pickThermalProfile(cfg) }
@@ -101,7 +101,7 @@ class Phase2SettingsFragment : CardsFragment() {
         ) { on -> save(cfg.copy(continuity = cfg.continuity.copy(wifiSyncEnabled = on))) }
         Cards.row(
             profile,
-            OuiIcons.drawable.ic_oui_wifi_outline,
+            OuiIcons.drawable.ic_oui_settings_outline,
             "Importar redes Wi-Fi do Host agora",
             if (cfg.continuity.wifiSyncDone) "Última sincronização concluída" else "Aguardando próximo boot",
         ) { DiskMaintenanceJob.exportWifiNow(ctx, cfg) }
@@ -118,7 +118,7 @@ class Phase2SettingsFragment : CardsFragment() {
             CardRows.tint(Cards.row(xray, OuiIcons.drawable.ic_oui_info_outline, st.message, null), Level.INFO)
         }
         if (st.error != null) {
-            CardRows.tint(Cards.row(xray, OuiIcons.drawable.ic_oui_error_outline, "Aviso", st.error), Level.BLOCK)
+            CardRows.tint(Cards.row(xray, OuiIcons.drawable.ic_oui_block, "Aviso", st.error), Level.BLOCK)
         }
         val d = st.stats
         if (d != null) {
