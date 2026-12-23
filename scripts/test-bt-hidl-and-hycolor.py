@@ -45,6 +45,38 @@ def test_bt_hidl_bridge() -> None:
          "return_to_oneui.sh must stop oneos_btaudio on return")
     must("s22u_bt_libs/" in GITIGNORE and "s22u_bt_libs.tar.gz" in GITIGNORE,
          ".gitignore must exclude proprietary s22u_bt_libs dumps")
+    # RF-09 critical wire-protocol invariants
+    must("rep.kernelBuf = tr.data.ptr.buffer;" in BTA_HIDL and "HwReply::~HwReply()" in BTA_HIDL,
+         "oneos_btaudio_hidl.h must defer BC_FREE_BUFFER until ~HwReply() so acquireHandle runs first")
+    must("kHwTxInterfaceDescriptor = 2561360039u" in BTA_HIDL,
+         "oneos_btaudio_hidl.h must use standard HIDL DESCRIPTOR_TRANSACTION (2561360039u)")
+    must("mapAidlStatusToHidl" in BTA_HIDL and "mapAidlStatusToHidl(status)" in BTA_CPP,
+         "streamStarted/streamSuspended must map AIDL BluetoothAudioStatus -> HIDL SehStatus")
+    must("case 1: {  // sehStartStream -> AIDL startStream (tx 2)" in BTA_HIDL and
+         "callAidlSimple(FIRST_CALL_TRANSACTION + 1, true)" in BTA_HIDL and
+         "callAidlSimple(FIRST_CALL_TRANSACTION + 3, false)" in BTA_HIDL and
+         "callAidlSimple(FIRST_CALL_TRANSACTION + 2, false)" in BTA_HIDL and
+         "AIBinder_transact(aosp, FIRST_CALL_TRANSACTION + 0" in BTA_HIDL,
+         "ISehBluetoothAudioPort callbacks must map to AIDL IBluetoothAudioPort tx 2/4/3/1")
+    must("if (sessionType == 2)" in BTA_CPP and "placeholder" in BTA_CPP,
+         "oneos_btaudio.cpp must return a placeholder provider for sessionType == 2 (One UI 9.5)")
+    must("AParcel_writeInt32(out, 1);  // non-null ParcelFileDescriptor" not in BTA_CPP,
+         "MQDescriptor must not write an extra non-null int32 before AParcel_writeParcelFileDescriptor")
+    must("rep.bufs[0].size() < 32" in BTA_HIDL,
+         "parseMqDesc must accept 32-byte MQDescriptorHidl wire buffers")
+    must("sku_bt_policy.xml" in PREPARE_SH and "remount,ro,bind" in PREPARE_SH,
+         "guest_prepare.sh must provide single-file RO bind fallback for HyperOS BT A2DP")
+    bt_diag = ROOT / "switcher/assets/bt_diag.sh"
+    bt_study = ROOT / "docs/BLUETOOTH_STUDY.md"
+    must(bt_diag.is_file(), "switcher/assets/bt_diag.sh must exist (RF-09)")
+    must(bt_study.is_file() and "Camada 1" in bt_study.read_text(encoding="utf-8") and
+         "Camada 5" in bt_study.read_text(encoding="utf-8"),
+         "docs/BLUETOOTH_STUDY.md must document all 5 Bluetooth layers (RF-09)")
+    bg = (ROOT / "app-android/app/build.gradle.kts").read_text(encoding="utf-8")
+    rs = (ROOT / "app-android/core/root/src/main/kotlin/com/fahadali/oneos/core/root/RootScript.kt").read_text(encoding="utf-8")
+    ro = (ROOT / "app-android/app/src/full/assets/root/oneos_root.sh").read_text(encoding="utf-8")
+    must("bt_diag.sh" in bg and "bt_diag.sh" in rs and "bt_diag.sh" in ro,
+         "bt_diag.sh must be registered in build.gradle.kts, RootScript.kt, and oneos_root.sh")
 
 
 def test_hyperos_color_helper() -> None:

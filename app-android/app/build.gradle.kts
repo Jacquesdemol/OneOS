@@ -211,6 +211,7 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "disk_maint.sh" to File(repoRoot, "switcher/assets/disk_maint.sh"),
     "continuity_bridge.sh" to File(repoRoot, "switcher/assets/continuity_bridge.sh"),
     "thermal_profile.sh" to File(repoRoot, "switcher/assets/thermal_profile.sh"),
+    "bt_diag.sh" to File(repoRoot, "switcher/assets/bt_diag.sh"),
     "fold8_coloros.sh" to File(repoRoot, "switcher/assets/fold8_coloros.sh"),
     "OneOSFold8Geometry.dex" to File(repoRoot, "switcher/assets/OneOSFold8Geometry.dex"),
     "fold8_pixel.sh" to File(repoRoot, "switcher/assets/fold8_pixel.sh"),

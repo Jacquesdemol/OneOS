@@ -4366,7 +4366,41 @@ if [ -e "$MIUI_FW/miui-services.jar" ] || [ -L "$MIUI_FW/miui-services.jar" ]; t
                         [ "$(getprop ro.soc.manufacturer)" = QTI ] && echo module > "$STAGE/guest_bt_sw" ;;
                 esac
             else
-                echo "!!! WARNING: HyperOS audio policy: the overlay on $APM_D was refused; HyperOS keeps its default (speaker only, no Bluetooth audio)"
+                echo "!!! WARNING: HyperOS audio policy: the overlay on $APM_D was refused; trying single-file read-only bind for BT A2DP"
+                # Never mount tmpfs/farm over /vendor/etc/audio (SELinux breaks audioserver).
+                # On HIDL BT hosts (e.g. SM8450 / sku_taro_qssi) HyperOS falls back to
+                # /vendor/etc/audio/sku_<sku>_qssi/audio_policy_configuration.xml, which
+                # lacks <module name="bluetooth">. Bind a single-file apm_copy of the
+                # plain AOSP policy (with vendor bluetooth module injected) read-only over
+                # that existing file, matching the ColorOS/AOSP single-file bind path.
+                SKU=${SKU:-$(getprop ro.boot.product.vendor.sku)}
+                HY_BT_SRC=/vendor/etc/audio_policy_configuration.xml
+                HY_BT_OUT="$APM_OV/sku_bt_policy.xml"
+                if [ -f "$HY_BT_SRC" ] && apm_copy "$HY_BT_SRC" "$HY_BT_OUT" 1 &&
+                   [ "$APM_ADDED" = 1 ]; then
+                    chown 0:0 "$HY_BT_OUT" && chmod 644 "$HY_BT_OUT"
+                    $BB chcon u:object_r:vendor_configs_file:s0 "$HY_BT_OUT" 2>/dev/null || true
+                    hy_bound=0
+                    for q in ${SKU:+/vendor/etc/audio/sku_${SKU}_qssi/audio_policy_configuration.xml} \
+                             /vendor/etc/audio/sku_*_qssi/audio_policy_configuration.xml; do
+                        [ -f "$ROOTFS$q" ] && [ ! -L "$ROOTFS$q" ] || continue
+                        mount | grep -q " $ROOTFS$q " && { hy_bound=1; break; }
+                        if $BB mount --bind "$HY_BT_OUT" "$ROOTFS$q"; then
+                            $BB mount -o remount,ro,bind "$ROOTFS$q" 2>/dev/null || true
+                            echo "HyperOS audio policy: single-file read-only bind on $q (${APM_NOTE:-A2DP/BT module})"
+                            hy_bound=1
+                            break
+                        fi
+                    done
+                    if [ "$hy_bound" = 1 ]; then
+                        apm_variants "$HY_BT_OUT"
+                        case "$APM_NOTE" in
+                            *"vendor's Bluetooth module"*)
+                                echo module > "$STAGE/guest_bt_mod"
+                                echo module > "$STAGE/guest_bt_sw" ;;
+                        esac
+                    fi
+                fi
             fi
         fi
     fi
