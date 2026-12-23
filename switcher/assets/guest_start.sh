@@ -1629,6 +1629,7 @@ if [ -f /data/guest_audio.flag ]; then
     # report cdd92328); its offload path needs no such key. MediaTek's refuses it
     # as well (A16 4G ColorOS, report 33e2bc9b: -3, five sessions), so only QTI.
     A2F=${ONEOS_GUEST_A2DP_FORMAT:-2097152}
+    [ -f /data/oneos_guest_bt_disabled ] && [ ! -L /data/oneos_guest_bt_disabled ] && A2F=0
     [ -n "${ONEOS_GUEST_A2DP_FORMAT:-}" ] || [ "$(getprop ro.soc.manufacturer)" = QTI ] || A2F=0
     case "$A2F" in ""|*[!0-9]*) A2F=0 ;; esac
     if [ "$A2F" != 0 ]; then
@@ -1739,6 +1740,7 @@ if [ -f /data/guest_audio.flag ]; then
     _a2dp_mtk_aidl=0
     [ -f /data/oneos_guest_bt_sw ] && _a2dp_mtk_aidl=1 &&         echo "[Pivoted Root] MTK AIDL A2DP: marker present (sw=$_a2dp_sw); proactive A2dpSuspended=false arm enabled"
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
+       { [ ! -f /data/oneos_guest_bt_disabled ] || [ -L /data/oneos_guest_bt_disabled ]; } &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
          [ "$_a2dp_sam" = 1 ]; }; then
         echo "=== $(date '+%F %T') session: Bluetooth stream watch (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; A2dpSuspended=false / Exynos offload --exynos-module + --reroute)" >> /data/oneos_a2dp.log
@@ -2387,7 +2389,8 @@ case "$bt_soc" in
     *mt[0-9]*|*MT[0-9]*|*[Mm]edia[Tt]ek*) bt_mtk=1 ;;
     *) bt_mtk= ;;
 esac
-if [ "$bt_mtk" = 1 ] && [ "${ONEOS_GUEST_BT_RECOVER:-1}" = 1 ]; then
+if [ "$bt_mtk" = 1 ] && [ "${ONEOS_GUEST_BT_RECOVER:-1}" = 1 ] &&
+   { [ ! -f /data/oneos_guest_bt_disabled ] || [ -L /data/oneos_guest_bt_disabled ]; }; then
     cat > /data/oneos_bt_recover.sh <<'BTRECOVEREOF'
 #!/system/bin/sh
 LOG=/data/oneos_bt_recover.log

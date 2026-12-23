@@ -561,7 +561,7 @@ fi
 
 pkill -9 -f "OneOSUrccBridge" 2>/dev/null || true
 pkill -9 -f "OneOSHyColor" 2>/dev/null || true
-rm -f $S/guest_boot_done
+rm -f $S/guest_boot_done $S/guest_bt_disabled
 URCC_FRAG=$(cat $S/urcc_bridge_vintf 2>/dev/null)
 if [ -n "$URCC_FRAG" ]; then
     n=0

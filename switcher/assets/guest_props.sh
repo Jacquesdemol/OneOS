@@ -773,16 +773,16 @@ add)
     # (setDeviceConnectionState -38, "APM failed to make available A2DP device", sound stayed on the speaker), as
     # the S23 family did; the phone's AIDL audio HAL has its own Bluetooth module (IModule/bluetooth) for the
     # software session. Offload off for the session there too.
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "${ONEOS_PROFILE:-}" = f8u ] &&
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_disabled" ] && [ "${ONEOS_PROFILE:-}" = f8u ] &&
        grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
         : > "$STAGE/guest_bt_sw"
     fi
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$(getprop ro.soc.model)" = SM8450 ]; then
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_disabled" ] && [ "$(getprop ro.soc.model)" = SM8450 ]; then
         : > "$STAGE/guest_bt_sw"
     fi
     # Qualcomm AIDL phones whose vendor leaves Qualcomm's own offload list empty (12-17): the Galaxy S25 family
     # (SM8750) and the S24 Ultra.
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_sw" ] &&
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_disabled" ] && [ ! -f "$STAGE/guest_bt_sw" ] &&
        [ "$(getprop ro.soc.manufacturer)" = QTI ] && [ "$(getprop ro.bluetooth.a2dp_offload.supported)" = true ] &&
        [ -z "$(getprop persist.vendor.qcom.bluetooth.a2dp_offload_cap)" ]; then
         bt_qsoc=$(getprop ro.soc.model)
@@ -795,7 +795,7 @@ add)
             echo "guest_props: $bt_qsoc without Qualcomm's A2DP offload list: software A2DP through the audio HAL's Bluetooth module for the session"
         fi
     fi
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ -f "$STAGE/guest_bt_sw" ]; then
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_disabled" ] && [ -f "$STAGE/guest_bt_sw" ]; then
         for k in persist.bluetooth.a2dp_offload.disabled persist.bluetooth.disableabsvol; do
             if grep -qxF "$k" "$HOST"; then
                 hv=$(getprop "$k")
@@ -850,7 +850,7 @@ add)
     # inside the pivoted root) so guest_start.sh can arm the proactive A2dpSuspended=false
     # watch without needing $STAGE (which is undefined after the pivot).
     rm -f "$STAGE/data/oneos_guest_bt_sw"
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && \
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_disabled" ] && \
        case "${ONEOS_PROFILE:-}" in gta9|gta9wifi|gta11wifi) true ;; *) false ;; esac && \
        [ "$(getprop ro.soc.manufacturer)" = Mediatek ] && \
        service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found"; then
@@ -859,7 +859,7 @@ add)
     fi
     SAMCAP=$(getprop persist.bluetooth.samsung.a2dp_offload.cap)
     case "$(getprop ro.soc.manufacturer)" in Samsung|S.LSI) _sam_soc=1 ;; *) _sam_soc=0 ;; esac
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$_sam_soc" = 1 ] &&
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_disabled" ] && [ "$_sam_soc" = 1 ] &&
        [ -n "$SAMCAP" ] && [ -z "$(getprop ro.bluetooth.a2dp_offload.supported)" ] &&
        [ ! -f "$STAGE/guest_bt_sw" ] && [ ! -f "$STAGE/guest_bt_mod" ]; then
         cap=""
@@ -880,7 +880,7 @@ add)
         done
         echo "guest_props: Exynos A2DP offload for the guest (One UI's Samsung cap '$SAMCAP' -> persist.bluetooth.a2dp_offload.cap=$cap, supported=true, disabled=false)"
     fi
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$GUEST_OPLUS" = 0 ]; then
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_disabled" ] && [ "$GUEST_OPLUS" = 0 ]; then
         for k in persist.bluetooth.leaudio_offload.disabled; do
             if grep -qxF "$k" "$HOST"; then
                 hv=$(getprop "$k")
@@ -927,6 +927,7 @@ add)
     # IBluetooth (no vendor extension needed). ColorOS guests keep the image's
     # props. ONEOS_GUEST_SCO_MANAGED=1 keeps it.
     SCO=bluetooth.sco.managed_by_audio
+    if [ ! -f "$STAGE/guest_bt_disabled" ]; then
     if [ "$(getprop "$SCO")" != true ]; then
         if [ "${ONEOS_GUEST_SCO_MANAGED:-0}" = 1 ]; then
             grep -q "^bluetooth\.sco\.managed_by_audio=" "$NEW" &&
@@ -934,6 +935,7 @@ add)
         elif drop_new "$SCO"; then
             echo "guest_props: $SCO left out for the session (undefined like One UI's: the guest's AudioService opens SCO through the Bluetooth stack)"
         fi
+    fi
     fi
     # LE Audio without Android's Bluetooth audio HAL (S25 Ultra, X9U CN, app
     # 0.4.7, session e98f44ff: Bluetooth on -> com.android.bluetooth aborted

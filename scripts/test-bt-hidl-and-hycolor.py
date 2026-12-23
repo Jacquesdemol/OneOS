@@ -99,10 +99,59 @@ def test_hyperos_color_helper() -> None:
          "return_to_oneui.sh must cleanly stop OneOSHyColor on return")
 
 
+def test_android17_bt_disable_policy() -> None:
+    import subprocess
+    import tempfile
+
+    must('ONEOS_GUEST_BT_DISABLE' in SWITCH_SH and 'GUEST_BT_DISABLED=0' in SWITCH_SH,
+         "oneos_switch.sh must compute GUEST_BT_DISABLED with ONEOS_GUEST_BT_DISABLE override")
+    must('BT_WHY="off (Android 17 non-HyperOS/non-OneUI guest' in SWITCH_SH,
+         "oneos_switch.sh must skip oneos_btaudio bridge when GUEST_BT_DISABLED=1")
+    must('bluetooth_manager disable' in SWITCH_SH and 'ble_scan_always_enabled 0' in SWITCH_SH,
+         "oneos_switch.sh UIA must disable bluetooth_manager and BLE scanning when GUEST_BT_DISABLED=1")
+    must('guest_bt_disabled' in PROPS_SH,
+         "guest_props.sh must respect guest_bt_disabled marker")
+    start_sh = (ROOT / "switcher/assets/guest_start.sh").read_text(encoding="utf-8")
+    must(start_sh.count("oneos_guest_bt_disabled") >= 3,
+         "guest_start.sh must skip l_a2dp_format, oneos_a2dp_watch, and MTK BT recover when BT is disabled")
+    must("$S/guest_bt_disabled" in RETURN_SH,
+         "return_to_oneui.sh must remove guest_bt_disabled marker on return")
+
+    # Verify the exact shell decision snippet across the 5-case matrix.
+    start_marker = "_bt_sdk=$(sed -n 's/^ro\\.build\\.version\\.sdk=//p'"
+    end_marker = 'rm -f "$STAGE/guest_bt_disabled"'
+    s_idx = SWITCH_SH.index(start_marker)
+    e_idx = SWITCH_SH.index(end_marker, s_idx)
+    snippet = SWITCH_SH[s_idx:e_idx]
+
+    cases = [
+        ("a17_hyperos", "ro.build.version.sdk=37\nro.build.version.release=17\n", True, "auto", "0"),
+        ("a17_oneui", "ro.build.version.sdk=37\nro.build.version.oneui=90500\n", False, "auto", "0"),
+        ("a17_coloros", "ro.build.version.sdk=37\nro.build.version.release=17\n", False, "auto", "1"),
+        ("a17_rel_only", "ro.build.version.release=17\n", False, "auto", "1"),
+        ("a16_other", "ro.build.version.sdk=36\nro.build.version.release=16\n", False, "auto", "0"),
+        ("a17_opt_in", "ro.build.version.sdk=37\nro.build.version.release=17\n", False, "0", "0"),
+        ("a16_force_off", "ro.build.version.sdk=36\nro.build.version.release=16\n", False, "1", "1"),
+    ]
+    with tempfile.TemporaryDirectory() as td:
+        for name, prop_txt, has_miui, override, expected in cases:
+            stage = Path(td) / name
+            (stage / "rootfs/system").mkdir(parents=True)
+            (stage / "rootfs/system/build.prop").write_text(prop_txt, encoding="utf-8")
+            if has_miui:
+                (stage / "rootfs/system_ext/framework").mkdir(parents=True)
+                (stage / "rootfs/system_ext/framework/miui-services.jar").write_bytes(b"")
+            script = f'STAGE="{stage}"\nONEOS_GUEST_BT_DISABLE="{override}"\n{snippet}\necho "$GUEST_BT_DISABLED"\n'
+            res = subprocess.run(["sh", "-c", script], check=True, capture_output=True, text=True)
+            got = res.stdout.strip()
+            must(got == expected, f"BT policy case {name}: expected {expected}, got {got}")
+
+
 def main() -> None:
     test_bt_hidl_bridge()
     test_hyperos_color_helper()
-    print("OK: all BT HIDL<->AIDL bridge and OneOSHyColor invariants passed")
+    test_android17_bt_disable_policy()
+    print("OK: all BT HIDL<->AIDL bridge, OneOSHyColor, and Android 17 BT-disable invariants passed")
 
 
 if __name__ == "__main__":

@@ -2233,6 +2233,32 @@ elif [ "$(cat "$STAGE/adaptive_panel" 2>/dev/null)" = 1 ] && [ "${ONEOS_GUEST_AD
         echo "Adaptive refresh: on (the panel at its top rate, rendering down to the lower mode's on a still screen)"
     fi
 fi
+# Disable Bluetooth by default on Android 17 guests other than HyperOS and One UI
+# (saves battery from unused BT stack, polling watchers, and bridge calls while BT
+# fixes target HyperOS and One UI). ONEOS_GUEST_BT_DISABLE=0 keeps BT enabled;
+# ONEOS_GUEST_BT_DISABLE=1 forces it off on any guest.
+_bt_sdk=$(sed -n 's/^ro\.build\.version\.sdk=//p' "$STAGE/rootfs/system/build.prop" 2>/dev/null | tail -n 1 | tr -d '\r')
+_bt_rel=$(sed -n 's/^ro\.build\.version\.release=//p' "$STAGE/rootfs/system/build.prop" 2>/dev/null | tail -n 1 | tr -d '\r')
+_bt_is_a17=0
+{ [ "$_bt_sdk" = 37 ] || [ "$_bt_rel" = 17 ]; } && _bt_is_a17=1
+_bt_is_miui=0
+{ [ -e "$STAGE/rootfs/system_ext/framework/miui-services.jar" ] || [ -e "$STAGE/rootfs/system/system_ext/framework/miui-services.jar" ]; } && _bt_is_miui=1
+_bt_is_oneui=0
+grep -q '^ro\.build\.version\.oneui=' "$STAGE/rootfs/system/build.prop" 2>/dev/null && _bt_is_oneui=1
+GUEST_BT_DISABLED=0
+case "${ONEOS_GUEST_BT_DISABLE:-auto}" in
+    1) GUEST_BT_DISABLED=1 ;;
+    0) GUEST_BT_DISABLED=0 ;;
+    *) [ "$_bt_is_a17" = 1 ] && [ "$_bt_is_miui" = 0 ] && [ "$_bt_is_oneui" = 0 ] && GUEST_BT_DISABLED=1 ;;
+esac
+rm -f "$STAGE/guest_bt_disabled" "$STAGE/data/oneos_guest_bt_disabled"
+if [ "$GUEST_BT_DISABLED" = 1 ]; then
+    : > "$STAGE/guest_bt_disabled"
+    if [ -d "$STAGE/data" ] && [ ! -L "$STAGE/data" ]; then
+        : > "$STAGE/data/oneos_guest_bt_disabled"
+    fi
+    echo "Guest Bluetooth: disabled (Android 17 non-HyperOS/non-OneUI guest; battery saving, ONEOS_GUEST_BT_DISABLE=0 enables)"
+fi
 getprop | sed -n 's/^\[\([^]]*\)\]: .*/\1/p' > "$STAGE/props.pre_guest" 2>/dev/null || rm -f "$STAGE/props.pre_guest"
 /system/bin/sh "$STAGE/guest_props.sh" add "$STAGE/rootfs"
 if [ -f "$STAGE/data/oneos_root/enabled" ]; then
@@ -2381,6 +2407,7 @@ if [ "${ONEOS_GUEST_AUDIO:-1}" = "1" ]; then
     rm -f "$STAGE/exynos_a2dp_sw_xml"
     [ -e "$EX_PRI_XML" ] && $BB umount -l "$EX_PRI_XML" 2>/dev/null || true
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] &&
+       [ "$GUEST_BT_DISABLED" != 1 ] &&
        [ "$(cat "$STAGE/guest_bt_sw" 2>/dev/null)" = exynos_aidl ] &&
        [ -s "$STAGE/oneos_primary_a2dp_sw.xml" ] && [ -f "$EX_PRI_XML" ]; then
         chmod 644 "$STAGE/oneos_primary_a2dp_sw.xml"
@@ -2531,7 +2558,9 @@ BT_HIDL=0
 if [ -z "$BT_FRAG" ] && [ -n "$BT_SKUFRAG" ]; then
     BT_FRAG="$BT_SKUFRAG"
 fi
-if [ "${ONEOS_GUEST_BT_AUDIO_BRIDGE:-1}" != 1 ]; then
+if [ "$GUEST_BT_DISABLED" = 1 ]; then
+    BT_WHY="off (Android 17 non-HyperOS/non-OneUI guest; battery saving, ONEOS_GUEST_BT_DISABLE=0 enables)"
+elif [ "${ONEOS_GUEST_BT_AUDIO_BRIDGE:-1}" != 1 ]; then
     BT_WHY="off (ONEOS_GUEST_BT_AUDIO_BRIDGE=$ONEOS_GUEST_BT_AUDIO_BRIDGE)"
 elif [ ! -f "$STAGE/oneos_btaudio" ] || [ -L "$STAGE/oneos_btaudio" ]; then
     BT_WHY="no oneos_btaudio in the stage"
@@ -4515,6 +4544,13 @@ while true; do
                 /system/bin/sh $STAGE/continuity_bridge.sh clip-sweep \"$STAGE\" >/dev/null 2>&1 || true
             fi
             echo \"[UI Activator] wifi: verbose logging \$WV -> \$(timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd wifi is-verbose-logging 2>&1 | head -1)\"
+            if [ $GUEST_BT_DISABLED = 1 ]; then
+                timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global bluetooth_on 0 >/dev/null 2>&1 || true
+                timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global ble_scan_always_enabled 0 >/dev/null 2>&1 || true
+                timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd bluetooth_manager disable >/dev/null 2>&1 ||
+                    timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/svc bluetooth disable >/dev/null 2>&1 || true
+                echo \"[UI Activator] Bluetooth: off (Android 17 non-HyperOS/non-OneUI guest; battery saving, ONEOS_GUEST_BT_DISABLE=0 enables)\"
+            fi
             # Window-level blur (run 44, owner): guest_props.sh tells SurfaceFlinger
             # blur is supported, but the Pixel kept \"Allow window-level blurs\" off
             # (Developer options) until the owner turned it on. Allowed once, on a
