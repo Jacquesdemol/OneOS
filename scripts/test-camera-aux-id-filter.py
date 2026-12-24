@@ -470,9 +470,34 @@ class EvolutionXShape(unittest.TestCase):
             d = os.path.join(root, "smali_classes2", "android", "hardware", "camera2")
             os.makedirs(d)
             with open(os.path.join(d, "CameraManager$CameraManagerGlobal.smali"), "w", encoding="utf-8") as f:
-                f.write(EVOX.replace(":goto_2", ":goto_9"))
+                f.write(EVOX.replace("    :goto_2\n    add-int", "    :goto_9\n    nop\n    add-int"))
             with self.assertRaises(SystemExit):
                 MODULE.patch(root)
+
+    def test_walks_whole_map_with_locals_7_and_different_registers(self):
+        evox_7 = (
+            EVOX.replace("    .locals 8\n", "    .locals 7\n")
+            .replace(
+                "    :try_start_1\n    invoke-virtual {v2}, Landroid/util/ArrayMap;->size()I\n",
+                "    :try_start_1\n"
+                "    iget-object v2, p0, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;\n\n"
+                "    invoke-virtual {v2}, Landroid/util/ArrayMap;->size()I\n",
+            )
+            .replace("v6", "v5")
+            .replace("v4", "v3")
+            .replace(":goto_2", ":goto_1")
+        )
+        text = self.patched(evox_7)
+        self.assertIn(".locals 9", text)
+        self.assertIn(
+            "check-cast v5, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;\n\n    "
+            + MODULE.MARKER,
+            text,
+        )
+        self.assertIn("move-result-object v7", text)
+        self.assertIn('const-string v8, "0"', text)
+        self.assertIn('const-string v8, "1"', text)
+        self.assertIn("if-eqz v8, :goto_1", text)
 
 
 

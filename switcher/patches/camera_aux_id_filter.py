@@ -165,49 +165,65 @@ def patch(root):
     if found:
         if len(found) != 1:
             die(f"Evolution X shouldExposeAuxCamera + Math.min matched {len(found)} times (one expected)")
-        if locals_hits != ["8"]:
-            die(f"Evolution X extractCameraIdListLocked locals are {locals_hits}, expected ['8']")
+        if len(locals_hits) != 1:
+            die(f"Evolution X extractCameraIdListLocked locals are {locals_hits} (one .locals expected)")
+        count = int(locals_hits[0])
+        id_reg, cmp_reg = f"v{count}", f"v{count + 1}"
+        if count + 1 > 15:
+            die(f"Evolution X: no 4-bit scratch registers past .locals {count}")
         e = found[0]
         if not re.search(
-            r"    if-eqz " + e.group(1) + r", :cond_\d+\n\n"
-            r"(?:    :try_start_\d+\n)?"
+            r"    if-eqz " + e.group(1) + r", :cond_\d+\n+"
+            r"(?:    (?::try_start_\d+|\.line \d+)\n+)*"
+            r"(?:    iget-object v\d+, p0, Landroid/hardware/camera2/CameraManager\$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;\n+)?"
+            r"(?:    (?::try_start_\d+|\.line \d+)\n+)*"
             r"    invoke-virtual \{v\d+\}, Landroid/util/ArrayMap;->size\(\)I\n",
             body[e.end():],
         ):
             die("Evolution X: the policy register does not pick the full map size")
+        key = re.compile(
+            r"^    check-cast (v\d+), "
+            r"Landroid/hardware/camera2/CameraManager\$CameraManagerGlobal\$DeviceCameraInfo;\n",
+            re.M,
+        )
+        keys = list(key.finditer(body))
+        if len(keys) != 1:
+            die(f"Evolution X device-info loop key matched {len(keys)} times (one expected)")
+        k = keys[0]
+        info = k.group(1)
+        tail = body[k.end():]
+        cont = re.search(
+            r"^    :(goto_\d+)\n(?:    (?:\.line \d+|:cond_\d+)\n)*    add-int/lit8 (v\d+), \2, 0x1\n",
+            tail,
+            re.M,
+        )
+        if not cont:
+            die("Evolution X: no continue label right before add-int/lit8")
+        camera_id = (
+            "\n"
+            f"    {MARKER}\n"
+            f"    invoke-static {{{info}}}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;->-$$Nest$fgetmCameraId(Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Ljava/lang/String;\n\n"
+            f"    move-result-object {id_reg}\n\n"
+            f"    const-string {cmp_reg}, \"0\"\n\n"
+            f"    invoke-virtual {{{cmp_reg}, {id_reg}}}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+            f"    move-result {cmp_reg}\n\n"
+            f"    if-nez {cmp_reg}, :oneos_camera_aux_allowed\n\n"
+            f"    const-string {cmp_reg}, \"1\"\n\n"
+            f"    invoke-virtual {{{cmp_reg}, {id_reg}}}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+            f"    move-result {cmp_reg}\n\n"
+            f"    if-eqz {cmp_reg}, :{cont.group(1)}\n\n"
+            "    :oneos_camera_aux_allowed\n"
+        )
         body = (
             body[:e.start()]
             + "    invoke-static {}, Landroid/hardware/Camera;->shouldExposeAuxCamera()Z\n\n"
             + "    # OneOS: walk the whole status map; the IDs are filtered below.\n"
             + f"    const/4 {e.group(1)}, 0x1\n"
-            + body[e.end():]
+            + body[e.end():k.end()]
+            + camera_id
+            + body[k.end():]
         )
-        key = (
-            "    check-cast v6, "
-            "Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;\n"
-        )
-        if body.count(key) != 1:
-            die(f"Evolution X device-info loop key matched {body.count(key)} times (one expected)")
-        tail = body[body.index(key):]
-        if not re.search(r"^    :goto_2\n    add-int/lit8 v4, v4, 0x1\n", tail, re.M):
-            die("Evolution X: the loop continue label is not :goto_2")
-        camera_id = (
-            "\n"
-            f"    {MARKER}\n"
-            "    invoke-static {v6}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;->-$$Nest$fgetmCameraId(Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Ljava/lang/String;\n\n"
-            "    move-result-object v8\n\n"
-            "    const-string v9, \"0\"\n\n"
-            "    invoke-virtual {v9, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
-            "    move-result v9\n\n"
-            "    if-nez v9, :oneos_camera_aux_allowed\n\n"
-            "    const-string v9, \"1\"\n\n"
-            "    invoke-virtual {v9, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
-            "    move-result v9\n\n"
-            "    if-eqz v9, :goto_2\n\n"
-            "    :oneos_camera_aux_allowed\n"
-        )
-        body = body.replace(key, key + camera_id)
-        body = body.replace("    .locals 8\n", "    .locals 10\n", 1)
+        body = body.replace(f"    .locals {count}\n", f"    .locals {count + 2}\n", 1)
         text = text[:hit.start()] + body + text[hit.end():]
         with open(path, "w", encoding="utf-8", newline="") as output:
             output.write(text)
