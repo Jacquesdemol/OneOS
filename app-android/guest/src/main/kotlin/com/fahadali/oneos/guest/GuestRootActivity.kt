@@ -111,10 +111,20 @@ class GuestRootActivity:AppCompatActivity() {
                 kindMenu.add(2,200+index,index,label).isChecked=kind.ordinal==index
             }
             kindMenu.setGroupCheckable(2,true,true)
+            menu.add(3,300,300,"Revoke all").setEnabled(model.state.groups.any { it.allowed })
             setOnMenuItemClickListener { item ->
                 when(item.groupId) {
                     1 -> access=Permissions.Access.entries[item.itemId-100]
                     2 -> kind=Permissions.Kind.entries[item.itemId-200]
+                    3 -> {
+                        AlertDialog.Builder(this@GuestRootActivity)
+                            .setTitle(R.string.root_permissions_title)
+                            .setMessage("Revoke root permission from all guest apps?")
+                            .setPositiveButton("Revoke all") { _,_ -> model.revokeAll() }
+                            .setNegativeButton(android.R.string.cancel,null)
+                            .show()
+                        return@setOnMenuItemClickListener true
+                    }
                     else -> return@setOnMenuItemClickListener false
                 }
                 render();true

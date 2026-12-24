@@ -45,6 +45,11 @@ if [ -n "$NDK" ] && [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" 
     "$STRIP" "$DIR/../assets/oneos_simg2img"
     ls -la "$DIR/../assets/oneos_simg2img"
 
+    "$CC" --target=aarch64-linux-android29 -static -O2 -Wall -Wextra \
+        -o "$DIR/../assets/guest_root" "$DIR/guest_root.c"
+    "$STRIP" "$DIR/../assets/guest_root"
+    ls -la "$DIR/../assets/guest_root"
+
     # Bluetooth audio bridge (oneos_btaudio.cpp): dynamic, it needs the phone's
     # libbinder_ndk.so; API 31 for AParcel_appendFrom.
     "${CC}++" --target=aarch64-linux-android31 -O2 -Wall -Wextra -std=c++17 -static-libstdc++ \
@@ -65,6 +70,10 @@ elif command -v zig >/dev/null 2>&1; then
         "$DIR/oneos_simg2img.c" -o "$DIR/../assets/oneos_simg2img"
     chmod 0755 "$DIR/../assets/oneos_simg2img"
     ls -la "$DIR/../assets/oneos_simg2img"
+    zig cc -target aarch64-linux-musl -static -O2 -s -Wall -Wextra \
+        "$DIR/guest_root.c" -o "$DIR/../assets/guest_root"
+    chmod 0755 "$DIR/../assets/guest_root"
+    ls -la "$DIR/../assets/guest_root"
 elif command -v clang >/dev/null 2>&1 && { [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; }; then
     echo "build.sh: NDK not found; building static helpers with clang -static"
     clang -static -O2 -s -Wall -Wextra \
@@ -79,6 +88,10 @@ elif command -v clang >/dev/null 2>&1 && { [ "$(uname -m)" = "aarch64" ] || [ "$
         "$DIR/oneos_simg2img.c" -o "$DIR/../assets/oneos_simg2img"
     chmod 0755 "$DIR/../assets/oneos_simg2img"
     ls -la "$DIR/../assets/oneos_simg2img"
+    clang -static -O2 -s -Wall -Wextra \
+        "$DIR/guest_root.c" -o "$DIR/../assets/guest_root"
+    chmod 0755 "$DIR/../assets/guest_root"
+    ls -la "$DIR/../assets/guest_root"
 else
     echo "build.sh: neither ANDROID_NDK_HOME nor zig/clang found" >&2
     exit 1

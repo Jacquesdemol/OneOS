@@ -389,6 +389,9 @@ install)
 pre)
     A=/data/adb
     rm -f "$A/oneos/run/injection.pid" "$A/oneos/run/zygisk/cp64.sock"
+    mkdir -p /dev/pts
+    grep -q ' /dev/pts ' /proc/mounts 2>/dev/null || mount -t devpts -o rw,nosuid,noexec,gid=5,mode=620,ptmxmode=0666 devpts /dev/pts 2>/dev/null || true
+    chmod 666 /dev/ptmx 2>/dev/null || true
     "$A/oneos/bin/su" --daemon >> "$A/oneos/run/session.log" 2>&1 &
     n=0
     while [ ! -S "$A/oneos/run/su.sock" ]; do n=$((n+1)); [ "$n" -lt 50 ] || exit 1; sleep 0.1; done

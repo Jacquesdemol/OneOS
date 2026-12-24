@@ -73,6 +73,22 @@ class RootPermissionsModel(application: Application) : AndroidViewModel(applicat
             }
         }
     }
+    fun revokeAll() {
+        if(state.loading || state.pending.isNotEmpty())return
+        publish(state.copy(loading=true,error=null))
+        io.execute {
+            val result=runCatching {
+                identity()
+                val response=GuestRuntime.command("--oneos-revoke-all")
+                check(response.first==0) { response.second.ifBlank { getApplication<Application>().getString(R.string.gm_rp_save_failed) } }
+                load()
+            }
+            main.post {
+                result.onSuccess { publish(state.copy(groups=it,loading=false,loaded=true,error=null)) }
+                    .onFailure { publish(state.copy(loading=false,loaded=true,error=it.message ?: getApplication<Application>().getString(R.string.gm_rp_save_failed))) }
+            }
+        }
+    }
     fun dismissError() { publish(state.copy(error=null)) }
     override fun onCleared() { observer=null;io.shutdown();super.onCleared() }
 }
