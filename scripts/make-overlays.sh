@@ -2304,7 +2304,6 @@ rm -f "$GP"
 if [ -z "$GMSAPEX" ]; then
     echo "payload gmssystem: no /system/product/apex/com.google.android.gmssystem*.apex in the image, none staged (no Google services from an APEX)"
 else
-    [ -x "$EXTRACT_EROFS" ] || { echo "payload gmssystem: $EXTRACT_EROFS missing, cannot check the payload" >&2; exit 1; }
     rm -f "$WORK/g.apex" "$WORK/g.capex"
     "$DEBUGFS" -R "dump /system/product/apex/$GMSAPEX $WORK/g.capex" "$IMG" 2>/dev/null
     [ -s "$WORK/g.capex" ] || { echo "payload gmssystem: could not dump /system/product/apex/$GMSAPEX" >&2; exit 1; }
@@ -2320,10 +2319,26 @@ else
     # The APK guest_prepare.sh binds. EROFS (Pixel's) or ext4, which
     # guest_prepare.sh's mount_payload tells apart by the same magic.
     GMS_FS=ext4
+    GMS_EXTRACTED=0
+    rm -rf "$WORK/gx" && mkdir -p "$WORK/gx"
     if [ "$(od -An -tx4 -j1024 -N4 "$GP" | tr -d ' ')" = e0f5e1e2 ]; then
         GMS_FS=erofs
-        GMS_IN=$("$EXTRACT_EROFS" -i "$GP" -p 2>/dev/null |
-            sed -n 's#.*type=FILE .*fsConfig=\[/\(priv-app/PrebuiltGmsCore[^/ ]*/PrebuiltGmsCore[^/ ]*\.apk\) .*#\1#p')
+        if [ -x "$EXTRACT_EROFS" ]; then
+            GMS_IN=$("$EXTRACT_EROFS" -i "$GP" -p 2>/dev/null |
+                sed -n 's#.*type=FILE .*fsConfig=\[/\(priv-app/PrebuiltGmsCore[^/ ]*/PrebuiltGmsCore[^/ ]*\.apk\) .*#\1#p')
+        elif command -v fsck.erofs >/dev/null 2>&1; then
+            fsck.erofs --extract="$WORK/gx" --no-preserve "$GP" >/dev/null 2>&1 || {
+                rm -rf "$WORK/gx" "$GP"
+                echo "payload gmssystem: fsck.erofs failed to extract $GMSAPEX" >&2
+                exit 1
+            }
+            GMS_EXTRACTED=1
+            GMS_IN=$(cd "$WORK/gx" && find priv-app -maxdepth 2 -type f -path 'priv-app/PrebuiltGmsCore*/PrebuiltGmsCore*.apk' 2>/dev/null | sort)
+        else
+            rm -rf "$WORK/gx" "$GP"
+            echo "payload gmssystem: neither $EXTRACT_EROFS nor fsck.erofs available, cannot check EROFS payload" >&2
+            exit 1
+        fi
     else
         GMS_IN=""
         for d in $("$DEBUGFS" -R "ls -p /priv-app" "$GP" 2>/dev/null | awk -F/ '$6 ~ /^PrebuiltGmsCore/ { print $6 }'); do
@@ -2333,19 +2348,23 @@ else
     fi
     GMS_N=$(echo $GMS_IN | wc -w)
     if [ "$GMS_N" != 1 ]; then
-        rm -f "$GP"
+        rm -rf "$WORK/gx" "$GP"
         echo "payload gmssystem: $GMSAPEX has $GMS_N PrebuiltGmsCore APKs in its payload (one expected): none staged, no Google services in the guest"
     else
         # Its package name and version, from the APK itself.
-        rm -rf "$WORK/gx" && mkdir -p "$WORK/gx"
         if [ "$GMS_FS" = erofs ]; then
-            (cd "$WORK/gx" && "$EXTRACT_EROFS" -i "$GP" -X "/$GMS_IN" -o "$WORK/gx" -s >/dev/null 2>&1) || true
+            if [ "$GMS_EXTRACTED" = 1 ]; then
+                GX="$WORK/gx/$GMS_IN"
+            else
+                (cd "$WORK/gx" && "$EXTRACT_EROFS" -i "$GP" -X "/$GMS_IN" -o "$WORK/gx" -s >/dev/null 2>&1) || true
+                GX=$(find "$WORK/gx" -type f -name '*.apk' | head -1)
+            fi
         else
             "$DEBUGFS" -R "dump /$GMS_IN $WORK/gx/g.apk" "$GP" 2>/dev/null || true
+            GX=$(find "$WORK/gx" -type f -name '*.apk' | head -1)
         fi
-        GX=$(find "$WORK/gx" -type f -name '*.apk' | head -1)
         GMS_APK_SIZE=""; GMS_BADGING=""
-        if [ -n "$GX" ]; then
+        if [ -n "$GX" ] && [ -f "$GX" ]; then
             GMS_APK_SIZE=$(stat -c %s "$GX")
             GMS_BADGING=$("$BT/aapt2" dump badging "$GX" 2>/dev/null | sed -n '1s/^package: //p')
         fi
