@@ -6,12 +6,12 @@ on:
       source_run_id:
         description: "Build Overlays workflow run ID containing overlays-RisingOS-revived-a16"
         required: false
-        default: "51511776575"
+        default: "51595672291"
         type: string
       release_tag:
         description: "Target GitHub release tag (lowercase [a-z0-9.-])"
         required: false
-        default: "rising-a16-r1"
+        default: "rising-a16-r2"
         type: string
 
 permissions:

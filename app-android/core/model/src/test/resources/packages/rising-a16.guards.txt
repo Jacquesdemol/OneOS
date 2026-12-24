@@ -6,11 +6,18 @@
 # guest storage bridge: OneOSStorageHelper routes Settings app/user/external size and Clear Data/Cache to oneos_storaged (patches/guest_storage_bridge.py)
 # charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
 # audio threads: SchedulingPolicyService grants real-time priority to the guest audioserver (root) too (patches/guest_sched_policy_root.py)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
+# framework_patched_oneui8.jar: One UI 8 camera transaction codes (patches/a16_camera.py, host_camera_oneui8.txt)
+# framework_patched_oneui85.jar: One UI 8.5 camera transaction codes (patches/a16_camera.py, host_camera_oneui85.txt)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # A17-on-A16 patches (ONEOS_A16_HOST=1): a16_adbd_wifi_legacy.py, a16_lmkd_procprio.py, a16_call_listener_stub.py, a16_connectivity_compat.py, a16_boot_phase_attribution.py
-f3b234cb26f9024d9f217993278a4e97fc376b35d5b93f808564989e45317847  services_patched.jar
-ef8936bdd18aaa725de28c6bcf40994fe4bdcbdeda5262c1d102351f15b83492  framework_patched.jar
-482855485463222874c46e60a1436647c0aad9b1e193a56ea73aac389613bf0c  telephony-common_patched.jar
+b3835cc100bb0e33b26d5b2b0ff7962f6bc04dd50c2c02b926412fedd614e12c  services_patched.jar
+04bd87113d352df43720b89b02b7d57eef41b072a673a96205df1edfaf3321af  vold_patched
+890fa2d5f4717aed6a625e487ff12da9349ac6f85e86f017a38fada402ebf692  service.incremental_patched.so
+606c6c5bf3a86aaeac8623907543e2a3e38b89d6780db4bc6460aceee99f3e26  framework_patched.jar
+289b43540b236ca589757b60f2bddebd50d2f188eebd3605be6a885929721dc6  framework_patched_oneui8.jar
+1c0034bf5fa27cd0963367b6846ca738377eac2ac13da630d1c3015870a9def4  framework_patched_oneui85.jar
+be0a69cc4d992282413f8ae74df5e4f21baba3eaf0ad72cc6f6fac2e801f3490  telephony-common_patched.jar
 9fe5c3f0c20428bc2b6fdec82a795cd1e2e100ebe7f39984de529905a51c433a  libcamera_client_patched.so
