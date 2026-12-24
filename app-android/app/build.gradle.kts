@@ -153,6 +153,8 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     put("infinityx-a16", File(repoRoot, "out/overlays_infinityx_a16_r2") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     // 0.5.73 (owner 12-12): HyperOS 4 Global on the S22s held on One UI 8 (Profiles.withHyperOsOnA16).
     put("hyper-hk-a16", File(repoRoot, "out/overlays_hyperos_hk_a16_r3") to listOf("tethering_payload.img"))
+    // RisingOS Revived 9.0 (Doze-off/Rising-revived_treble 2026-12-07) on One UI 8 hosts.
+    put("rising-a16", File(repoRoot, "out/overlays_rising_a16_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,

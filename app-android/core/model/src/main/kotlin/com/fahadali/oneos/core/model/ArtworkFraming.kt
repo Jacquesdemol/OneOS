@@ -44,13 +44,16 @@ object ArtworkFraming {
      */
     fun android18Heading(wide: Boolean): Heading =
         if (wide) Heading(.24f, .29f, .76f, .62f) else Heading(.16f, .29f, .84f, .62f)
+    /** RisingOS Revived card artwork: pink cursor mark centered above the lower button area. */
+    fun risingHeading(wide: Boolean): Heading =
+        if (wide) Heading(.20f, .16f, .80f, .64f) else Heading(.18f, .16f, .82f, .60f)
     fun transform(
         family: SystemFamily, sourceWidth: Int, sourceHeight: Int, width: Int, height: Int, reservedBottom: Float = 0f,
-        hyperOsGlobal: Boolean = false, evox: Boolean = false, android18: Boolean = false,
+        hyperOsGlobal: Boolean = false, evox: Boolean = false, android18: Boolean = false, rising: Boolean = false,
     ): Transform {
         require(sourceWidth > 0 && sourceHeight > 0 && width > 0 && height > 0)
         val wide = sourceWidth.toFloat() / sourceHeight > .6f
-        val heading = if (android18) android18Heading(wide) else if (evox) evoxHeading(wide) else if (hyperOsGlobal) hyperOsGlobalHeading(wide) else heading(family, wide)
+        val heading = if (rising) risingHeading(wide) else if (android18) android18Heading(wide) else if (evox) evoxHeading(wide) else if (hyperOsGlobal) hyperOsGlobalHeading(wide) else heading(family, wide)
         val areaHeight = (height - reservedBottom.coerceIn(0f, height * .4f)).coerceAtLeast(1f)
         val cover = maxOf(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
         // Keep the real bitmap covering the view: no edge stretching or side bands.

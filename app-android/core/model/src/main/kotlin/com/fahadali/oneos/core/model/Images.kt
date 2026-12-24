@@ -144,6 +144,8 @@ object Images {
     const val ID_EVOX_GARNET = "evox17-garnet"
     const val ID_ANDROID18_GSI = "android18-gsi"
     const val ID_PIXEL18_PANTHER = "pixel18-panther"
+    const val ID_RISING_REVIVED = "rising9-revived"
+    const val RISING_RELEASE_URL = "https://github.com/Doze-off/Rising-revived_treble/releases/tag/2026-12-07"
 
     /** Where root stages the unpacked image. */
     const val STAGE_NAME = "system.raw"
@@ -802,7 +804,34 @@ object Images {
         family = SystemFamily.PIXEL,
     )
 
-    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER)
+    /**
+     * RisingOS Revived 9.0 (Doze-off/Rising-revived_treble release 2026-12-07): TrebleDroid SAR GAPPS GSI (Android 17 QPR2,
+     * SDK 37). Overlays built by Build Overlays #10 (run 51511776575) with gmssystem_payload.img and One UI 8 host guards.
+     */
+    val RISING_REVIVED = ImageRef(
+        id = ID_RISING_REVIVED,
+        label = "RisingOS Revived 9.0, TrebleDroid GSI (2026-12-07)",
+        shortName = "RisingOS",
+        name = "RisingOS Revived",
+        variant = "GAPPS",
+        blurb = "RisingOS Revived (TrebleDroid SAR GSI, Android 17): customização estilo Pixel com apps Google. Instala direto via instalador GSI (.img.xz / .img).",
+        downloadUrl = RISING_RELEASE_URL,
+        sdk = 37,
+        buildId = "2026-12-07",
+        gzName = "RisingOS-9.0-GSI_treble_arm64-ab-GAPPS-20261207.img.xz",
+        gzBytes = 1_697_892_484L,
+        gzSha256 = "df7f115241cef9950d3f378bba24086de53e8d636b060ee0816aa9c95a021054",
+        rawBytes = 4_449_050_624L,
+        rawSha256 = "131fc4a78d169633f0d0b8331e28cadc786d77de1b70aa868aba4bc4b6ee424d",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        presentsGms = true,
+        family = SystemFamily.PIXEL,
+    )
+
+    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER, RISING_REVIVED)
 
     fun byId(id: String, images: List<ImageRef> = ALL): ImageRef? = images.firstOrNull { it.id == id }
 

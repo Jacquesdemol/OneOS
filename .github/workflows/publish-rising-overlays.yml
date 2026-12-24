@@ -1,0 +1,64 @@
+name: Publish RisingOS A16 Overlays
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Build Overlays workflow run ID containing overlays-RisingOS-revived-a16"
+        required: false
+        default: "51511776575"
+        type: string
+      release_tag:
+        description: "Target GitHub release tag (lowercase [a-z0-9.-])"
+        required: false
+        default: "rising-a16-r1"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact and publish SHA-256 named assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.source_run_id }}
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+
+          gh run download "$RUN_ID" -R "$REPO" -n overlays-RisingOS-revived-a16 -D "$WORK/art"
+          OV="$WORK/art/out/overlays"
+          test -d "$OV"
+          test -f "$OV/guards.txt"
+          grep -q '^# biometric-remove guard' "$OV/guards.txt"
+
+          ASSETS="$WORK/assets"
+          mkdir -p "$ASSETS"
+          for f in "$OV"/*; do
+            b="$(basename "$f")"
+            case "$b" in
+              tethering_payload.img|cellbroadcast_payload.img) continue ;;
+            esac
+            h="$(sha256sum "$f" | awk '{print $1}')"
+            ln -sf "$f" "$ASSETS/$h"
+            echo "$h  $b"
+          done | sort -k2 > "$WORK/published.sha256"
+
+          COUNT="$(wc -l < "$WORK/published.sha256")"
+          echo "Publishing $COUNT SHA-256 assets to release $TAG..."
+
+          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$REPO" \
+              --prerelease \
+              --title "RisingOS Revived A16 Overlays ($TAG)" \
+              --notes "SHA-256 named overlay assets generated from Doze-off/Rising-revived_treble (2026-12-07) by Build Overlays run $RUN_ID (excludes host-kept tethering_payload.img and cellbroadcast_payload.img)."
+          fi
+
+          gh release upload "$TAG" -R "$REPO" --clobber "$ASSETS"/*
+          echo "Done: https://github.com/$REPO/releases/tag/$TAG"

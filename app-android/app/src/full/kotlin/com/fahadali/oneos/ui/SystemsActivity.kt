@@ -566,8 +566,9 @@ class SystemsFragment : Fragment() {
         val color = image(com.fahadali.oneos.core.model.SystemFamily.COLOROS, Images.FIND_N6)
         // 0.5.56: Evolution X is in the Pixel family (its data) but has a card of its own, so the Pixel card leaves it out.
         // Android 18 (testing) the same: Pixel family for its data, a card of its own.
-        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, Images.ID_EVOX_GARNET, Images.ID_ANDROID18_GSI, Images.ID_PIXEL18_PANTHER)
+        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, Images.ID_EVOX_GARNET, Images.ID_RISING_REVIVED, Images.ID_ANDROID18_GSI, Images.ID_PIXEL18_PANTHER)
         val evox = Images.EVOX_GARNET
+        val rising = Images.RISING_REVIVED
         val android18 = Images.ANDROID18_GSI
         val pixel18 = Images.PIXEL18_PANTHER
         val infinity = image(com.fahadali.oneos.core.model.SystemFamily.INFINITYX, Images.INFINITYX)
@@ -594,6 +595,8 @@ class SystemsFragment : Fragment() {
             CatalogEntry(pixelOs.name, pixelOs, R.drawable.os_pixelos, true).takeIf { available.any { it.id == pixelOs.id } },
             // Evolution X 17 (0.5.56, testing) with its own card and artwork, only on the phones that offer it.
             CatalogEntry(evox.name, evox, R.drawable.os_evox, true).takeIf { available.any { it.id == evox.id } },
+            // RisingOS Revived (TrebleDroid SAR GSI 2026-12-07) with its own card and cover artwork.
+            CatalogEntry(rising.name, rising, R.drawable.os_rising, true).takeIf { available.any { it.id == rising.id } },
             // Android 18 Developer Preview (testing) with its own card (its default wallpaper), only on the phones that offer it.
             CatalogEntry(android18.name, android18, R.drawable.os_android18, true).takeIf { available.any { it.id == android18.id } },
             // Android 18 Developer Preview, Pixel 7 build (testing) with its own card (a Pixel wallpaper).
@@ -774,8 +777,17 @@ class SystemsFragment : Fragment() {
                         details()
                     }
                     else -> {
-                        menu.add(R.string.systems_download).setOnMenuItemClickListener { SystemsNav.download(host, image); true }
-                        menu.add(R.string.systems_have_file).setOnMenuItemClickListener { (host as? SystemsActivity)?.choose(image.id); true }
+                        if (image.id == Images.ID_RISING_REVIVED) {
+                            menu.add(R.string.systems_download).setOnMenuItemClickListener {
+                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Images.RISING_RELEASE_URL))) }; true
+                            }
+                            menu.add("Instalar GSI (.img / .img.xz)").setOnMenuItemClickListener {
+                                startActivity(Intent(host, GsiInstallActivity::class.java)); true
+                            }
+                        } else {
+                            menu.add(R.string.systems_download).setOnMenuItemClickListener { SystemsNav.download(host, image); true }
+                            menu.add(R.string.systems_have_file).setOnMenuItemClickListener { (host as? SystemsActivity)?.choose(image.id); true }
+                        }
                         menu.add(R.string.systems_phone_status).setOnMenuItemClickListener {
                             startActivity(Intent(ctx, MainActivity::class.java).putExtra("system_detail", true)); true
                         }
@@ -827,6 +839,9 @@ class SystemsFragment : Fragment() {
                 }
             }
             setUp -> openCard { a?.let { startArtwork(it, EnvironmentNavigation.intent(it, image), v.findViewById(R.id.systems_artwork)) } }
+            image.id == Images.ID_RISING_REVIVED -> only(getString(R.string.catalog_set_up), !jobsBusy) {
+                askRisingInstall(image)
+            }
             savedCopy != null -> only(getString(R.string.catalog_switch), !jobsBusy && !StageCheck.state.busy) {
                 val current = StageCheck.state.result?.status?.marker?.imageId?.let { Images.byId(it) }?.name ?: getString(R.string.home_other_current_unknown)
                 AlertDialog.Builder(ctx).setTitle(getString(R.string.home_other_confirm_title, image.name))
@@ -862,7 +877,26 @@ class SystemsFragment : Fragment() {
         ArtworkTransitions.start(a, intent, artwork)
     }
 
+    private fun askRisingInstall(image: ImageRef) {
+        val a = activity as? SystemsActivity ?: return
+        AlertDialog.Builder(a)
+            .setTitle(image.name)
+            .setMessage("Instale o arquivo .img.xz / .img da release 2026-12-07 pelo instalador GSI TrebleDroid ou abra a página da release para baixar.")
+            .setPositiveButton("Instalar GSI") { _, _ ->
+                startActivity(Intent(a, GsiInstallActivity::class.java))
+            }
+            .setNegativeButton("Baixar release") { _, _ ->
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Images.RISING_RELEASE_URL))) }
+            }
+            .setNeutralButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun askDownloaded(image: ImageRef, artwork: OsArtworkView) {
+        if (image.id == Images.ID_RISING_REVIVED) {
+            askRisingInstall(image)
+            return
+        }
         val a = activity as? SystemsActivity ?: return
         AlertDialog.Builder(a).setTitle(getString(R.string.setup_mock_title, image.name))
             .setMessage(R.string.setup_download_question)
