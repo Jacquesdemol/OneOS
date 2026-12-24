@@ -93,7 +93,7 @@ class GsiInstallFragment : CardsFragment() {
     override fun onStart() {
         super.onStart()
         subs += GsiInstallJob.observe { redraw() }
-        GsiInstallJob.refreshGuests()
+        GsiInstallJob.refreshGuests(context)
     }
 
     override fun onStop() {
@@ -173,7 +173,7 @@ class GsiInstallFragment : CardsFragment() {
                     g.id,
                     "${g.family} · ${g.fsType} · Android ${g.release} (SDK ${g.sdk}) — toque para ativar",
                 ) {
-                    if (!st.busy) GsiInstallJob.activateGuest(g.id)
+                    if (!st.busy) GsiInstallJob.activateGuest(g.id, ctx)
                 }
             }
         }

@@ -468,11 +468,13 @@ TARGET_RAW="$GUEST_DIR/system.raw"
 if [ "$FS_TYPE" = ext4 ]; then
     mv -f "$WORK_RAW" "$TARGET_RAW"
     if [ "$SKIP_FSCK" = 0 ] && command -v e2fsck >/dev/null 2>&1; then
-        info "Checking ext4 consistency (e2fsck -fy)"
-        e2fsck -fy "$TARGET_RAW" >/dev/null 2>&1 || {
+        info "Checking ext4 consistency read-only (e2fsck -fn)"
+        if e2fsck -fn "$TARGET_RAW" >/dev/null 2>&1; then
+            :
+        else
             rc=$?
-            [ "$rc" -le 1 ] || die "e2fsck failed with exit $rc"
-        }
+            info "e2fsck -fn reported exit $rc (continuing without modifying image)"
+        fi
     fi
 elif [ "$FS_TYPE" = erofs ]; then
     if [ -r /proc/filesystems ] && grep -qw erofs /proc/filesystems; then
@@ -500,11 +502,6 @@ elif [ "$FS_TYPE" = erofs ]; then
 fi
 chmod 0644 "$TARGET_RAW"
 
-# Reclaim zero-filled blocks if fallocate -d works (preserves logical size and SHA-256).
-if command -v fallocate >/dev/null 2>&1; then
-    fallocate -d "$TARGET_RAW" 2>/dev/null || true
-fi
-
 # Step 5: Inspect SAR layout via temporary read-only loop mount (when root & enabled).
 step "sar 65"
 IS_SAR=false
@@ -520,49 +517,256 @@ case "$low_name" in
     *rising*) ROM_FAMILY="rising_revived" ;;
 esac
 
-if [ "$NO_MOUNT" = 0 ] && [ "$(id -u)" = 0 ]; then
-    TMP_MNT="$GUEST_DIR/.sar_mnt"
-    rm -rf "$TMP_MNT" && mkdir -p "$TMP_MNT"
-    LOSETUP_BIN="${BB:+$BB }losetup"
-    MOUNT_BIN="${BB:+$BB }mount"
-    # shellcheck disable=SC2086
-    TMP_LOOP=$($LOSETUP_BIN -f)
-    # shellcheck disable=SC2086
-    $LOSETUP_BIN -r "$TMP_LOOP" "$TARGET_RAW" || die "losetup -r failed on $TARGET_RAW"
-    # shellcheck disable=SC2086
-    $MOUNT_BIN -t "$FS_TYPE" -o ro "$TMP_LOOP" "$TMP_MNT" || die "failed to mount $FS_TYPE image read-only"
+ensure_loop_nodes() {
+    _i=50
+    while [ "$_i" -le 150 ]; do
+        _m=$((_i * 8))
+        [ -b "/dev/block/loop$_i" ] || mknod "/dev/block/loop$_i" b 7 "$_m" 2>/dev/null || true
+        [ -b "/dev/loop$_i" ] || mknod "/dev/loop$_i" b 7 "$_m" 2>/dev/null || true
+        _i=$((_i + 1))
+    done
+}
 
-    BP="$TMP_MNT/system/build.prop"
-    [ -f "$BP" ] || die "not a valid SAR TrebleDroid GSI: system/build.prop missing"
+attach_loop_ro() {
+    _img="$1"
+    TMP_LOOP=""
+    _cand=""
+    if [ -n "$BB" ]; then
+        _cand=$("$BB" losetup -f 2>/dev/null || true)
+    fi
+    if [ -z "$_cand" ] && command -v losetup >/dev/null 2>&1; then
+        _cand=$(losetup -f 2>/dev/null || true)
+    fi
+    if [ -z "$_cand" ] || [ ! -b "$_cand" ]; then
+        ensure_loop_nodes
+        if [ -n "$BB" ]; then
+            _cand=$("$BB" losetup -f 2>/dev/null || true)
+        fi
+        if [ -z "$_cand" ] && command -v losetup >/dev/null 2>&1; then
+            _cand=$(losetup -f 2>/dev/null || true)
+        fi
+    fi
+    if [ -n "$_cand" ]; then
+        _alt=""
+        case "$_cand" in
+            /dev/loop*) _alt="/dev/block/${_cand#/dev/}" ;;
+            /dev/block/loop*) _alt="/dev/${_cand#/dev/block/}" ;;
+        esac
+        if [ -n "$_alt" ] && [ -b "$_alt" ] && [ ! -b "$_cand" ]; then
+            _cand="$_alt"
+        fi
+        if [ -n "$BB" ] && "$BB" losetup -r "$_cand" "$_img" 2>/dev/null; then
+            TMP_LOOP="$_cand"
+            return 0
+        fi
+        if [ -x /system/bin/losetup ] && /system/bin/losetup -r "$_cand" "$_img" 2>/dev/null; then
+            TMP_LOOP="$_cand"
+            return 0
+        fi
+        if command -v losetup >/dev/null 2>&1 && losetup -r "$_cand" "$_img" 2>/dev/null; then
+            TMP_LOOP="$_cand"
+            return 0
+        fi
+    fi
+    if [ -n "$BB" ]; then
+        _shown=$("$BB" losetup -r -f --show "$_img" 2>/dev/null || true)
+        if [ -n "$_shown" ]; then
+            TMP_LOOP="$_shown"
+            return 0
+        fi
+    fi
+    if [ -x /system/bin/losetup ]; then
+        _shown=$(/system/bin/losetup -r -f --show "$_img" 2>/dev/null || true)
+        if [ -n "$_shown" ]; then
+            TMP_LOOP="$_shown"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+detach_loop() {
+    [ -n "$TMP_LOOP" ] || return 0
+    if [ -n "$BB" ]; then
+        "$BB" losetup -d "$TMP_LOOP" 2>/dev/null || true
+    fi
+    if command -v losetup >/dev/null 2>&1; then
+        losetup -d "$TMP_LOOP" 2>/dev/null || true
+    fi
+    TMP_LOOP=""
+}
+
+MOUNT_ERR=""
+try_mount_once() {
+    _tm_kind="$1"; _tm_opts="$2"; _tm_src="$3"; _tm_dst="$4"
+    if [ "$_tm_kind" = bb ]; then
+        [ -n "$BB" ] || return 1
+        if _tm_out=$("$BB" mount -t "$FS_TYPE" -o "$_tm_opts" "$_tm_src" "$_tm_dst" 2>&1); then
+            return 0
+        else
+            _tm_rc=$?
+            _tm_lbl="bb-mount"
+        fi
+    else
+        _tm_bin="/system/bin/mount"
+        [ -x "$_tm_bin" ] || _tm_bin="mount"
+        if _tm_out=$("$_tm_bin" -t "$FS_TYPE" -o "$_tm_opts" "$_tm_src" "$_tm_dst" 2>&1); then
+            return 0
+        else
+            _tm_rc=$?
+            _tm_lbl="sys-mount"
+        fi
+    fi
+    _tm_out=$(printf '%s' "$_tm_out" | tr '\r\n' ' ' | cut -c1-140)
+    MOUNT_ERR="${MOUNT_ERR:+$MOUNT_ERR | }$_tm_lbl(-o $_tm_opts rc=$_tm_rc: ${_tm_out:-err})"
+    return 1
+}
+
+inspect_with_debugfs() {
+    _dbg=$(find_tool debugfs)
+    [ -n "$_dbg" ] || [ ! -x /usr/sbin/debugfs ] || _dbg="/usr/sbin/debugfs"
+    [ -n "$_dbg" ] || return 1
+    _bp_tmp="$GUEST_DIR/.build.prop.tmp"
+    rm -f "$_bp_tmp"
+    "$_dbg" -R "dump /system/build.prop $_bp_tmp" "$TARGET_RAW" >/dev/null 2>&1 || true
+    if [ ! -s "$_bp_tmp" ]; then
+        rm -f "$_bp_tmp"
+        return 1
+    fi
     IS_SAR=true
-    REL_VER=$(prop_get "$BP" "ro.build.version.release")
-    SDK_VER=$(prop_get "$BP" "ro.build.version.sdk")
-    PROD_NAME=$(prop_get "$BP" "ro.product.system.name")
+    REL_VER=$(prop_get "$_bp_tmp" "ro.build.version.release")
+    SDK_VER=$(prop_get "$_bp_tmp" "ro.build.version.sdk")
+    PROD_NAME=$(prop_get "$_bp_tmp" "ro.product.system.name")
     [ -n "$REL_VER" ] || REL_VER="unknown"
     [ -n "$SDK_VER" ] || SDK_VER="unknown"
     [ -n "$PROD_NAME" ] || PROD_NAME="unknown"
-    if grep -q '^ro\.rising\.' "$BP" 2>/dev/null; then
+    if grep -q '^ro\.rising\.' "$_bp_tmp" 2>/dev/null; then
         ROM_FAMILY="rising_revived"
     fi
-    [ -d "$TMP_MNT/system/system_ext" ] && [ ! -L "$TMP_MNT/system/system_ext" ] && HAS_SYSTEM_EXT=true
-    [ -d "$TMP_MNT/system/product" ] && [ ! -L "$TMP_MNT/system/product" ] && HAS_PRODUCT=true
-    [ -f "$TMP_MNT/system/bin/rw-system.sh" ] && HAS_RW_SYSTEM=true
-    for rc in "$TMP_MNT"/system/etc/init/*phh*.rc "$TMP_MNT"/system/etc/init/*treble*.rc; do
-        [ -f "$rc" ] && { HAS_PHH_INIT=true; break; }
-    done
-    HOST_SDK=$(getprop ro.build.version.sdk 2>/dev/null || echo "")
-    if [ "$EXTRACT_APEX" = 1 ] && [ "$HOST_SDK" = "36" ] && [ "$SDK_VER" = "37" ]; then
-        extract_apex_payloads "$TMP_MNT" "$GUEST_DIR"
+    rm -f "$_bp_tmp"
+    if "$_dbg" -R "stat /system/system_ext" "$TARGET_RAW" 2>/dev/null | grep -q 'Type: directory'; then
+        HAS_SYSTEM_EXT=true
     fi
-    info "SAR verified: release=$REL_VER sdk=$SDK_VER product=$PROD_NAME family=$ROM_FAMILY system_ext=$HAS_SYSTEM_EXT product_dir=$HAS_PRODUCT"
-    if [ -n "$BB" ]; then "$BB" umount -l "$TMP_MNT"; else umount -l "$TMP_MNT"; fi
-    rmdir "$TMP_MNT" 2>/dev/null || true
-    TMP_MNT=""
-    if [ -n "$BB" ]; then "$BB" losetup -d "$TMP_LOOP"; else losetup -d "$TMP_LOOP"; fi
-    TMP_LOOP=""
+    if "$_dbg" -R "stat /system/product" "$TARGET_RAW" 2>/dev/null | grep -q 'Type: directory'; then
+        HAS_PRODUCT=true
+    fi
+    if "$_dbg" -R "stat /system/bin/rw-system.sh" "$TARGET_RAW" 2>/dev/null | grep -q 'Type: regular'; then
+        HAS_RW_SYSTEM=true
+    fi
+    if "$_dbg" -R "ls /system/etc/init" "$TARGET_RAW" 2>/dev/null | grep -qiE 'phh|treble'; then
+        HAS_PHH_INIT=true
+    fi
+    return 0
+}
+
+if [ "$NO_MOUNT" = 0 ] && [ "$(id -u)" = 0 ]; then
+    MOUNTED_OK=0
+    TMP_MNT="$GUEST_DIR/.sar_mnt"
+    rm -rf "$TMP_MNT" && mkdir -p "$TMP_MNT"
+    attach_loop_ro "$TARGET_RAW" || die "losetup -r failed on $TARGET_RAW (bb=${BB:-none})"
+    if [ "$FS_TYPE" = ext4 ]; then
+        if try_mount_once bb "ro,noload" "$TMP_LOOP" "$TMP_MNT" ||
+           try_mount_once bb "ro" "$TMP_LOOP" "$TMP_MNT" ||
+           try_mount_once sys "ro,noload" "$TMP_LOOP" "$TMP_MNT" ||
+           try_mount_once sys "ro" "$TMP_LOOP" "$TMP_MNT"; then
+            MOUNTED_OK=1
+        fi
+    else
+        if try_mount_once bb "ro" "$TMP_LOOP" "$TMP_MNT" ||
+           try_mount_once sys "ro" "$TMP_LOOP" "$TMP_MNT"; then
+            MOUNTED_OK=1
+        fi
+    fi
+
+    if [ "$MOUNTED_OK" = 0 ]; then
+        _alt_mnt="/dev/.oneos_sar_mnt_$$"
+        if rm -rf "$_alt_mnt" 2>/dev/null && mkdir -p "$_alt_mnt" 2>/dev/null; then
+            if [ "$FS_TYPE" = ext4 ]; then
+                if try_mount_once bb "ro,noload" "$TMP_LOOP" "$_alt_mnt" ||
+                   try_mount_once sys "ro,noload" "$TMP_LOOP" "$_alt_mnt"; then
+                    rmdir "$TMP_MNT" 2>/dev/null || true
+                    TMP_MNT="$_alt_mnt"
+                    MOUNTED_OK=1
+                fi
+            else
+                if try_mount_once bb "ro" "$TMP_LOOP" "$_alt_mnt" ||
+                   try_mount_once sys "ro" "$TMP_LOOP" "$_alt_mnt"; then
+                    rmdir "$TMP_MNT" 2>/dev/null || true
+                    TMP_MNT="$_alt_mnt"
+                    MOUNTED_OK=1
+                fi
+            fi
+            if [ "$MOUNTED_OK" = 0 ]; then
+                rmdir "$_alt_mnt" 2>/dev/null || true
+            fi
+        fi
+    fi
+
+    if [ "$MOUNTED_OK" = 0 ] && [ "$FS_TYPE" = ext4 ]; then
+        detach_loop
+        if try_mount_once bb "loop,ro,noload" "$TARGET_RAW" "$TMP_MNT" ||
+           try_mount_once sys "loop,ro,noload" "$TARGET_RAW" "$TMP_MNT" ||
+           try_mount_once sys "loop,ro" "$TARGET_RAW" "$TMP_MNT"; then
+            MOUNTED_OK=1
+        fi
+    fi
+
+    if [ "$MOUNTED_OK" = 1 ]; then
+        BP="$TMP_MNT/system/build.prop"
+        [ -f "$BP" ] || die "not a valid SAR TrebleDroid GSI: system/build.prop missing"
+        IS_SAR=true
+        REL_VER=$(prop_get "$BP" "ro.build.version.release")
+        SDK_VER=$(prop_get "$BP" "ro.build.version.sdk")
+        PROD_NAME=$(prop_get "$BP" "ro.product.system.name")
+        [ -n "$REL_VER" ] || REL_VER="unknown"
+        [ -n "$SDK_VER" ] || SDK_VER="unknown"
+        [ -n "$PROD_NAME" ] || PROD_NAME="unknown"
+        if grep -q '^ro\.rising\.' "$BP" 2>/dev/null; then
+            ROM_FAMILY="rising_revived"
+        fi
+        [ -d "$TMP_MNT/system/system_ext" ] && [ ! -L "$TMP_MNT/system/system_ext" ] && HAS_SYSTEM_EXT=true
+        [ -d "$TMP_MNT/system/product" ] && [ ! -L "$TMP_MNT/system/product" ] && HAS_PRODUCT=true
+        [ -f "$TMP_MNT/system/bin/rw-system.sh" ] && HAS_RW_SYSTEM=true
+        for rc in "$TMP_MNT"/system/etc/init/*phh*.rc "$TMP_MNT"/system/etc/init/*treble*.rc; do
+            [ -f "$rc" ] && { HAS_PHH_INIT=true; break; }
+        done
+        HOST_SDK=$(getprop ro.build.version.sdk 2>/dev/null || echo "")
+        if [ "$EXTRACT_APEX" = 1 ] && [ "$HOST_SDK" = "36" ] && [ "$SDK_VER" = "37" ]; then
+            extract_apex_payloads "$TMP_MNT" "$GUEST_DIR"
+        fi
+        info "SAR verified: release=$REL_VER sdk=$SDK_VER product=$PROD_NAME family=$ROM_FAMILY system_ext=$HAS_SYSTEM_EXT product_dir=$HAS_PRODUCT"
+        if [ -n "$BB" ]; then "$BB" umount -l "$TMP_MNT" 2>/dev/null || umount -l "$TMP_MNT" 2>/dev/null || true; else umount -l "$TMP_MNT" 2>/dev/null || true; fi
+        rmdir "$TMP_MNT" 2>/dev/null || true
+        TMP_MNT=""
+        detach_loop
+    elif [ "$FS_TYPE" = ext4 ] && inspect_with_debugfs; then
+        rmdir "$TMP_MNT" 2>/dev/null || true
+        TMP_MNT=""
+        detach_loop
+        info "SAR verified via debugfs (loop mount failed: $MOUNT_ERR): release=$REL_VER sdk=$SDK_VER product=$PROD_NAME family=$ROM_FAMILY"
+    else
+        _kmsg=""
+        if command -v dmesg >/dev/null 2>&1; then
+            _kmsg=$(dmesg 2>/dev/null | grep -iE 'EXT4-fs|erofs|loop[0-9]|avc:.*mount' | tail -n 3 | tr '\r\n' ' ' | cut -c1-180 || true)
+        fi
+        _loop_dbg="${TMP_LOOP:-none}"
+        detach_loop
+        rmdir "$TMP_MNT" 2>/dev/null || true
+        TMP_MNT=""
+        die "failed to mount $FS_TYPE image read-only (loop=$_loop_dbg bb=${BB:-none} errs=$MOUNT_ERR${_kmsg:+ dmesg=$_kmsg})"
+    fi
 else
     info "Skipping temporary loop mount (--no-mount or non-root)"
     IS_SAR=true
+fi
+
+# Reclaim zero-filled blocks after mount verification (preserves logical size and SHA-256).
+if command -v fallocate >/dev/null 2>&1; then
+    _sz_before=$(file_bytes "$TARGET_RAW")
+    if fallocate -d "$TARGET_RAW" 2>/dev/null; then
+        _sz_after=$(file_bytes "$TARGET_RAW")
+        [ "$_sz_after" = "$_sz_before" ] || info "WARNING: fallocate -d changed logical size ($_sz_before -> $_sz_after)"
+    fi
 fi
 
 # Step 6: Initialize clean isolated userdata & register guest metadata.

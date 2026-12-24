@@ -1109,7 +1109,7 @@ image_raw() {
         oxygenos16-cph2745) echo "12273344512 dafbb026f97692b7d59b8f4ae2f46773e88e0d5bf0e1fee46b3636ff56b06e90" ;;
         oxygenos17-opd2514) echo "11920068608 3fd6ea6021333e942c985067e8d2fdf4ce6f28494cdfb182b07a76b07233c81c" ;;
         originos7-pd2609ma) echo "15998222336 9eab3c6de0938a8f31a96be0bfdc9d2c511198aa40704e0206bd633becfdd8ee" ;;
-        rising9-revived) echo "4449050624 131fc4a78d169633f0d0b8331e28cadc786d77de1b70aa868aba4bc4b6ee424d" ;;
+        rising9-revived) echo "4449050624 d8d1816bc1a55bff7b2e9b020aa4a7105071bfbbb15c39a8c06526fcc155baa2" ;;
         *) return 1 ;;
     esac
 }

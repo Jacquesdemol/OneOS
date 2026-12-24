@@ -805,8 +805,8 @@ object Images {
     )
 
     /**
-     * RisingOS Revived 9.0 (Doze-off/Rising-revived_treble release 2026-12-07): TrebleDroid SAR GAPPS GSI (Android 17 QPR2,
-     * SDK 37). Overlays built by Build Overlays #10 (run 51511776575) with gmssystem_payload.img and One UI 8 host guards.
+     * RisingOS Revived 9.0 (Doze-off/Rising-revived_treble release 2026-12-07): TrebleDroid SAR GAPPS GSI (Android 17,
+     * SDK 37, CP2A.260605.016). Overlays built by Build Overlays run 51595672291 (rising-a16-r2) with One UI 8 host guards.
      */
     val RISING_REVIVED = ImageRef(
         id = ID_RISING_REVIVED,
@@ -822,7 +822,7 @@ object Images {
         gzBytes = 1_697_892_484L,
         gzSha256 = "df7f115241cef9950d3f378bba24086de53e8d636b060ee0816aa9c95a021054",
         rawBytes = 4_449_050_624L,
-        rawSha256 = "131fc4a78d169633f0d0b8331e28cadc786d77de1b70aa868aba4bc4b6ee424d",
+        rawSha256 = "d8d1816bc1a55bff7b2e9b020aa4a7105071bfbbb15c39a8c06526fcc155baa2",
         testedOn = null,
         cpuRequired = emptyList(),
         cpuUsedByApps = emptyList(),

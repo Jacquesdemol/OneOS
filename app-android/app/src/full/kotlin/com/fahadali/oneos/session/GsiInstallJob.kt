@@ -86,12 +86,28 @@ object GsiInstallJob {
         else -> key
     }
 
-    fun refreshGuests() {
+    private fun bundledScript(ctx: Context?): File? {
+        val appCtx = ctx?.applicationContext ?: return null
+        return runCatching {
+            val sha = AppAssets.list(appCtx, "scripts")["gsi_install.sh"] ?: return null
+            val bytes = appCtx.assets.open("oneos/files/$sha").use { it.readBytes() }
+            if (com.fahadali.oneos.core.model.Hashes.sha256(bytes) != sha) return null
+            File(appCtx.cacheDir, "gsi_install.sh").apply {
+                writeBytes(bytes)
+                setReadable(true, false)
+            }
+        }.getOrNull()
+    }
+
+    fun refreshGuests(ctx: Context? = null) {
         if (state.busy) return
+        val appCtx = ctx?.applicationContext
         exec.execute {
             val s = RootScript.STAGE
+            val script = bundledScript(appCtx)
+            val scriptPath = script?.absolutePath ?: "$s/gsi_install.sh"
             val out = mutableListOf<InstalledGuest>()
-            val res = RootShell("sh $s/gsi_install.sh --list --stage $s").run(
+            val res = RootShell("sh ${shellQuote(scriptPath)} --list --stage $s").run(
                 feed = null,
                 onLine = { line ->
                     if (line.startsWith("@@GUEST ")) {
@@ -133,7 +149,9 @@ object GsiInstallJob {
                     return@execute
                 }
                 val s = RootScript.STAGE
-                val cmd = "sh $s/gsi_install.sh --file ${shellQuote(tmpFile.absolutePath)} --name ${shellQuote(name)} --stage $s"
+                val script = bundledScript(appCtx)
+                val scriptPath = script?.absolutePath ?: "$s/gsi_install.sh"
+                val cmd = "sh ${shellQuote(scriptPath)} --file ${shellQuote(tmpFile.absolutePath)} --name ${shellQuote(name)} --stage $s"
                 var lastErr: String? = null
                 var okLine: String? = null
                 val end = RootShell(cmd).run(
@@ -171,7 +189,7 @@ object GsiInstallJob {
                             error = null,
                         ),
                     )
-                    refreshGuests()
+                    refreshGuests(appCtx)
                 } else {
                     update(
                         state.copy(
@@ -190,14 +208,17 @@ object GsiInstallJob {
         }
     }
 
-    fun activateGuest(guestId: String) {
+    fun activateGuest(guestId: String, ctx: Context? = null) {
         if (state.busy) return
         val name = sanitizeName(guestId)
+        val appCtx = ctx?.applicationContext
         update(state.copy(busy = true, message = "Ativando slot '$name'…", error = null))
         exec.execute {
             val s = RootScript.STAGE
+            val script = bundledScript(appCtx)
+            val scriptPath = script?.absolutePath ?: "$s/gsi_install.sh"
             var err: String? = null
-            val end = RootShell("sh $s/gsi_install.sh --activate ${shellQuote(name)} --stage $s").run(
+            val end = RootShell("sh ${shellQuote(scriptPath)} --activate ${shellQuote(name)} --stage $s").run(
                 feed = null,
                 onLine = { line ->
                     if (line.startsWith("@@ERR ")) err = line.removePrefix("@@ERR ").trim()
