@@ -210,7 +210,12 @@ done
 LIB=lib64/libcom.android.tethering.connectivity_native.so
 apex_payload tethering "$WORK/t.img" >/dev/null || { echo "the image has no tethering module" >&2; exit 1; }
 if [ "$(od -An -tx4 -j1024 -N4 "$WORK/t.img" | tr -d ' ')" = e0f5e1e2 ]; then
-    "$EXTRACT_EROFS" -i "$WORK/t.img" -X "/$LIB" -o "$WORK/t" -s >/dev/null 2>&1 || true
+    rm -rf "$WORK/t" && mkdir -p "$WORK/t"
+    if [ -x "$EXTRACT_EROFS" ]; then
+        "$EXTRACT_EROFS" -i "$WORK/t.img" -X "/$LIB" -o "$WORK/t" -s >/dev/null 2>&1 || true
+    elif command -v fsck.erofs >/dev/null 2>&1; then
+        fsck.erofs --extract="$WORK/t" --no-preserve "$WORK/t.img" >/dev/null 2>&1 || true
+    fi
     CN=$(find "$WORK/t" -name "$(basename "$LIB")" -type f 2>/dev/null | head -1)
 else
     "$DEBUGFS" -R "dump /$LIB $WORK/cn.so" "$WORK/t.img" 2>/dev/null
@@ -228,7 +233,12 @@ if [ -f "$SRC/oneos-apex-requires.txt" ]; then
         rm -f "$WORK/m.pb"
         "$DEBUGFS" -R "dump /apex_manifest.pb $WORK/m.pb" "$p" 2>/dev/null || true
         if [ ! -s "$WORK/m.pb" ] && [ "$(od -An -tx4 -j1024 -N4 "$p" | tr -d ' ')" = e0f5e1e2 ]; then
-            rm -rf "$WORK/pb" && "$EXTRACT_EROFS" -i "$p" -X /apex_manifest.pb -o "$WORK/pb" -s >/dev/null 2>&1 || true
+            rm -rf "$WORK/pb" && mkdir -p "$WORK/pb"
+            if [ -x "$EXTRACT_EROFS" ]; then
+                "$EXTRACT_EROFS" -i "$p" -X /apex_manifest.pb -o "$WORK/pb" -s >/dev/null 2>&1 || true
+            elif command -v fsck.erofs >/dev/null 2>&1; then
+                fsck.erofs --extract="$WORK/pb" --no-preserve "$p" >/dev/null 2>&1 || true
+            fi
             f=$(find "$WORK/pb" -name apex_manifest.pb -type f 2>/dev/null | head -1)
             [ -n "$f" ] && cp "$f" "$WORK/m.pb"
         fi

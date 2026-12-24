@@ -285,6 +285,35 @@ jobs:
           fi
           bash scripts/make-overlays.sh "$SYSTEM_IMG" out/overlays
 
+      - name: Ensure OneOSGuest.apk for A16 host sets
+        env:
+          PKG_NAME: ${{ inputs.package_name }}
+          A16_HOST_INPUT: ${{ inputs.a16_host }}
+          COLOROS_MVP_INPUT: ${{ inputs.coloros_mvp }}
+        run: |
+          set -euo pipefail
+          A16_FLAG=0
+          case "$PKG_NAME" in *-a16) A16_FLAG=1 ;; esac
+          [ "$A16_HOST_INPUT" = "true" ] && A16_FLAG=1
+          MVP_FLAG=0
+          [ "$COLOROS_MVP_INPUT" = "true" ] && MVP_FLAG=1
+          case "$PKG_NAME" in coloros17-a16|x9u*-a16) MVP_FLAG=1 ;; esac
+          if [ "$A16_FLAG" = 1 ] && [ "$MVP_FLAG" != 1 ] && [ ! -f out/overlays/OneOSGuest.apk ]; then
+            GUEST_SHA="73d94d5b4327915716bd585eb37d8343cfa6635c1431663d34784d57d9d15ed1"
+            ONEOS_CERT="37560f7ba9e82a7977c239b77a47c7fa6df0f381cdad44810ffdcab12295f83a"
+            GUEST_TMP="$RUNNER_TEMP/OneOSGuest.apk"
+            curl -fsSL --retry 3 -o "$GUEST_TMP" \
+              "https://github.com/fahadalijaved/OneOS-files/releases/download/sets-2/$GUEST_SHA"
+            ACTUAL_SHA="$(sha256sum "$GUEST_TMP" | awk '{print $1}')"
+            test "$ACTUAL_SHA" = "$GUEST_SHA"
+            APKSIGNER="$(command -v apksigner || find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+            test -x "$APKSIGNER"
+            "$APKSIGNER" verify --print-certs "$GUEST_TMP" | grep -q "certificate SHA-256 digest: $ONEOS_CERT"
+            cp -f "$GUEST_TMP" out/overlays/OneOSGuest.apk
+            chmod 644 out/overlays/OneOSGuest.apk
+            echo "Bundled verified OneOSGuest.apk ($GUEST_SHA)"
+          fi
+
       - name: Validate guards and dex references
         run: |
           set -euo pipefail
@@ -292,7 +321,23 @@ jobs:
           grep -q '^# biometric-remove guard' out/overlays/guards.txt
           DEXDUMP="$(command -v dexdump || find "$ANDROID_HOME/build-tools" -type f -name dexdump | sort -V | tail -n 1)"
           test -x "$DEXDUMP"
-          python3 scripts/check-oneos-refs.py "$DEXDUMP" out/overlays/services_patched.jar
+          JARS=""
+          for j in out/overlays/*_patched*.jar out/overlays/oneos-telephony.jar; do
+            [ -f "$j" ] && JARS="$JARS $j"
+          done
+          test -n "$JARS"
+          # shellcheck disable=SC2086
+          python3 scripts/check-oneos-refs.py "$DEXDUMP" $JARS
+          if [ -f out/overlays/vold_patched ]; then
+            test -f out/overlays/service.incremental_patched.so
+            grep -q ' vold_patched$' out/overlays/guards.txt
+            grep -q ' service\.incremental_patched\.so$' out/overlays/guards.txt
+          fi
+          for f in framework_patched_oneui8.jar framework_patched_oneui85.jar; do
+            if [ -f "out/overlays/$f" ]; then
+              grep -q " $f$" out/overlays/guards.txt
+            fi
+          done
 
       - name: Package overlays archive
         env:
