@@ -304,7 +304,7 @@ data class StageStatus(
          * Flat names the session scripts bind, run or read (oneos_switch.sh's ONEOS_APP check, and more):
          * root's check_files list, with the Pixel set's oneos-telephony.jar and .sha256 (0.3.7).
          */
-        val LEFTOVER = Regex("""^(.*_patched.*|.*_payload\.img|.*\.apk|.*\.jar|.*\.so|.*\.sh|.*\.tar|Fold8AngleRelay\.dex|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_storaged|socket_exec|clean_apex_info_list\.xml|oneui_floating_add\.txt|oneos-.*)$""")
+        val LEFTOVER = Regex("""^(.*_patched.*|.*_payload\.img|.*\.apk|.*\.jar|.*\.so|.*\.sh|.*\.tar|Fold8AngleRelay\.dex|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_storaged|oneos_simg2img|socket_exec|clean_apex_info_list\.xml|oneui_floating_add\.txt|oneos-.*)$""")
 
         // 0.5.75 (e88pro, A26 Exynos, 12-14: "Update ColorOS 17" on every start, not only after app updates): five more
         // scripts oneos_switch.sh writes into the stage at every switch (Exynos steady clocks, the WALT UX boost, ColorOS

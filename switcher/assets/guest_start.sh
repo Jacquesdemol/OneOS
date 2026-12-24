@@ -4146,7 +4146,7 @@ fi
 # guest framework or module boot-service waiter starts, on cold and soft boots.
 # Otherwise a package-manager service can appear before AMS accepts broadcasts,
 # and an early module APK verification crashes system_server.
-if [ -f /data/oneos_root/enabled ]; then
+if [ -f /data/oneos_root/enabled ] || { [ -f /data/oneos_gsi_treble ] && [ ! -L /data/oneos_gsi_treble ]; }; then
     setprop sys.boot_completed 0
     setprop dev.bootcomplete 0
 fi
@@ -4894,6 +4894,77 @@ echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."
 if [ -x /data/oneos_storaged ]; then
     rm -f /data/system/oneos_storage.sock
     /data/oneos_storaged --daemon
+fi
+if [ -f /data/oneos_gsi_treble ] && [ ! -L /data/oneos_gsi_treble ]; then
+    _gsi_ts=$(date '+%Y%m%d_%H%M%S')
+    _gsi_logdir="/data/oneos_gsi_logs/rising_${_gsi_ts}"
+    mkdir -p "$_gsi_logdir" && chmod 0700 /data/oneos_gsi_logs "$_gsi_logdir" 2>/dev/null || true
+    dmesg > "$_gsi_logdir/dmesg_boot.log" 2>&1 || true
+    mount > "$_gsi_logdir/mounts.log" 2>&1 || true
+    $BB sh -c '
+        ldir="$1"
+        t0=$(date +%s)
+        logcat -v threadtime -b all > "$ldir/logcat_boot.log" 2>&1 &
+        lc_pid=$!
+        prev_sf=""; prev_zg=""; sf_rst=0; zg_rst=0
+        snap15=0; snap45=0; snap90=0
+        status="BOOT_TIMEOUT"
+        while :; do
+            now=$(date +%s)
+            elapsed=$((now - t0))
+            if [ "$elapsed" -ge 15 ] && [ "$snap15" = 0 ]; then
+                snap15=1
+                { echo "=== t=${elapsed}s ==="; ps -A 2>/dev/null | grep -E "PID|init|servicemanager|surfaceflinger|zygote64|system_server" || true; } >> "$ldir/ps_snapshot.log"
+            fi
+            if [ "$elapsed" -ge 45 ] && [ "$snap45" = 0 ]; then
+                snap45=1
+                { echo "=== t=${elapsed}s ==="; ps -A 2>/dev/null | grep -E "PID|init|servicemanager|surfaceflinger|zygote64|system_server" || true; } >> "$ldir/ps_snapshot.log"
+            fi
+            if [ "$elapsed" -ge 90 ] && [ "$snap90" = 0 ]; then
+                snap90=1
+                { echo "=== t=${elapsed}s ==="; ps -A 2>/dev/null | grep -E "PID|init|servicemanager|surfaceflinger|zygote64|system_server" || true; } >> "$ldir/ps_snapshot.log"
+            fi
+            cur_sf=$(pidof surfaceflinger 2>/dev/null | awk "{print \$1}")
+            cur_zg=$(pidof zygote64 2>/dev/null | awk "{print \$1}")
+            if [ -n "$prev_sf" ] && [ -n "$cur_sf" ] && [ "$cur_sf" != "$prev_sf" ]; then sf_rst=$((sf_rst + 1)); fi
+            if [ -n "$prev_zg" ] && [ -n "$cur_zg" ] && [ "$cur_zg" != "$prev_zg" ]; then zg_rst=$((zg_rst + 1)); fi
+            [ -n "$cur_sf" ] && prev_sf="$cur_sf"
+            [ -n "$cur_zg" ] && prev_zg="$cur_zg"
+            if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
+                status="BOOT_OK"
+                break
+            fi
+            if [ "$sf_rst" -gt 5 ] || [ "$zg_rst" -gt 5 ]; then
+                status="BOOT_CRASH_LOOP"
+                break
+            fi
+            if [ "$elapsed" -ge 120 ]; then
+                status="BOOT_TIMEOUT"
+                break
+            fi
+            sleep 2
+        done
+        kill "$lc_pid" 2>/dev/null || true
+        wait "$lc_pid" 2>/dev/null || true
+        dmesg >> "$ldir/dmesg_boot.log" 2>&1 || true
+        {
+            echo "status=$status"
+            echo "elapsed_s=$(( $(date +%s) - t0 ))"
+            echo "sf_restarts=$sf_rst"
+            echo "zygote64_restarts=$zg_rst"
+            echo "sys.boot_completed=$(getprop sys.boot_completed)"
+            echo "=== key processes ==="
+            ps -A 2>/dev/null | grep -E "PID|init|servicemanager|surfaceflinger|zygote64|system_server" || true
+            if [ "$status" != "BOOT_OK" ]; then
+                echo "=== filtered crash/SELinux/linker summary ==="
+                grep -E "FATAL EXCEPTION|FORTIFY|avc: denied|CANNOT LINK|linker|SurfaceFlinger|AndroidRuntime|DEBUG   :" "$ldir/logcat_boot.log" 2>/dev/null | tail -n 120 || true
+            fi
+        } > "$ldir/boot_summary.txt"
+        chmod 644 "$ldir/boot_summary.txt" 2>/dev/null || true
+        rm -f /data/oneos_gsi_watchdog.pid
+    ' oneos_gsi_watchdog "$_gsi_logdir" >/dev/null 2>&1 &
+    echo "$!" > /data/oneos_gsi_watchdog.pid
+    echo "[Pivoted Root] GSI watchdog started (pid $!, logs: $_gsi_logdir)"
 fi
 if [ -f /data/oneos_root/enabled ]; then
     /system/bin/sh /data/oneos_runtime.sh pre || exit 3

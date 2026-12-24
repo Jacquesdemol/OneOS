@@ -212,6 +212,7 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "continuity_bridge.sh" to File(repoRoot, "switcher/assets/continuity_bridge.sh"),
     "thermal_profile.sh" to File(repoRoot, "switcher/assets/thermal_profile.sh"),
     "bt_diag.sh" to File(repoRoot, "switcher/assets/bt_diag.sh"),
+    "gsi_install.sh" to File(repoRoot, "switcher/assets/gsi_install.sh"),
     "fold8_coloros.sh" to File(repoRoot, "switcher/assets/fold8_coloros.sh"),
     "OneOSFold8Geometry.dex" to File(repoRoot, "switcher/assets/OneOSFold8Geometry.dex"),
     "fold8_pixel.sh" to File(repoRoot, "switcher/assets/fold8_pixel.sh"),
@@ -232,6 +233,8 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "oneos_bpf_ringbuf" to File(repoRoot, "switcher/assets/oneos_bpf_ringbuf"),
     // Guest-namespace storage size and clear daemon (switcher/native/oneos_storaged.c).
     "oneos_storaged" to File(repoRoot, "switcher/assets/oneos_storaged"),
+    // Android sparse image (0xED26FF3A) to raw converter for TrebleDroid GSI install (switcher/native/oneos_simg2img.c).
+    "oneos_simg2img" to File(repoRoot, "switcher/assets/oneos_simg2img"),
     // 0.4.33: the status bar's dimension overlays on bar phones
     // (switcher/patches/OneOSOverlayDimen.java, build_overlay_dimen.sh).
     "OneOSOverlayDimen.dex" to File(repoRoot, "switcher/assets/OneOSOverlayDimen.dex"),
@@ -284,6 +287,7 @@ val switcherNotShipped = setOf("oneos_tunnel.sh", "7zz")
 // Guest, Probe and unit-test tasks can run before the generated manager APK
 // exists. Every full staging build must have it before any task executes.
 val hasGuestManager = sessionScripts.getValue("guest_manager.apk").isFile
+val hasSimg2img = sessionScripts.getValue("oneos_simg2img").isFile
 if (!hasGuestManager) {
     gradle.taskGraph.whenReady {
         check(allTasks.none { it.path == ":app:oneosFiles" }) {
@@ -291,10 +295,12 @@ if (!hasGuestManager) {
         }
     }
 }
-val scriptsList: String = renderShaList(sessionScripts.filterKeys { hasGuestManager || it != "guest_manager.apk" }.mapValues { (n, f) ->
-    if (!f.isFile) throw GradleException("session script missing: $f (build the guest APK with scripts/build-guest-manager.sh first)")
-    sha256(f)
-})
+val scriptsList: String = renderShaList(
+    sessionScripts.filterKeys { (hasGuestManager || it != "guest_manager.apk") && (hasSimg2img || it != "oneos_simg2img") }.mapValues { (n, f) ->
+        if (!f.isFile) throw GradleException("session script missing: $f (build the guest APK with scripts/build-guest-manager.sh first)")
+        sha256(f)
+    },
+)
 // The root script is the full edition's only (src/full); OneOS Probe has none.
 val rootScriptSource: File = file("src/full/assets/root/oneos_root.sh")
 

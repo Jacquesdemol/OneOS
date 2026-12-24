@@ -561,7 +561,23 @@ fi
 
 pkill -9 -f "OneOSUrccBridge" 2>/dev/null || true
 pkill -9 -f "OneOSHyColor" 2>/dev/null || true
-rm -f $S/guest_boot_done $S/guest_bt_disabled
+if [ -f "$S/data/oneos_gsi_watchdog.pid" ] && [ ! -L "$S/data/oneos_gsi_watchdog.pid" ]; then
+    _wpid=$(tr -dc '0-9' < "$S/data/oneos_gsi_watchdog.pid" 2>/dev/null || true)
+    [ -n "$_wpid" ] && kill -9 "$_wpid" 2>/dev/null || true
+    rm -f "$S/data/oneos_gsi_watchdog.pid"
+fi
+pkill -9 -f "oneos_gsi_watchdog" 2>/dev/null || true
+if [ -d "$S/data/oneos_gsi_logs" ] && [ ! -L "$S/data/oneos_gsi_logs" ]; then
+    _gl=$(ls -1dt "$S/data/oneos_gsi_logs"/rising_* 2>/dev/null | head -n 1 || true)
+    if [ -n "$_gl" ] && [ -d "$_gl" ] && [ ! -L "$_gl" ]; then
+        mkdir -p "$S/logs/gsi_latest" 2>/dev/null || true
+        for _lf in boot_summary.txt logcat_boot.log dmesg_boot.log mounts.log ps_snapshot.log; do
+            [ -f "$_gl/$_lf" ] && [ ! -L "$_gl/$_lf" ] && cp -f "$_gl/$_lf" "$S/logs/gsi_latest/$_lf" 2>/dev/null || true
+        done
+        chmod 644 "$S/logs/gsi_latest/"* 2>/dev/null || true
+    fi
+fi
+rm -f $S/guest_boot_done $S/guest_bt_disabled $S/guest_gsi_treble
 URCC_FRAG=$(cat $S/urcc_bridge_vintf 2>/dev/null)
 if [ -n "$URCC_FRAG" ]; then
     n=0

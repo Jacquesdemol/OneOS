@@ -2604,8 +2604,13 @@ ro.miui.backdrop_sampling_enabled=true"
        { grep -qE '^  "(set|image)": "(coloros17|x9u).*"' "$STAGE/.oneos_stage" 2>/dev/null || [ -d "$ROOTFS/my_product" ]; }; then
         a17_coloros=1
     fi
+    a17_gsi=0
+    if { [ -f "$STAGE/guest_gsi_treble" ] && [ ! -L "$STAGE/guest_gsi_treble" ]; } ||
+       { [ -f "$STAGE/guest.json" ] && [ ! -L "$STAGE/guest.json" ] && grep -q '"profile": *"gsi_treble"' "$STAGE/guest.json" 2>/dev/null; }; then
+        a17_gsi=1
+    fi
     if [ "$a17_host" = 36 ] && [ "$a17_guest" = 37 ] &&
-       { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$a17_infx" = 1 ] || [ "$a17_coloros" = 1 ] || [ -f "$STAGE/uprobestats_payload.img" ]; }; then
+       { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$a17_infx" = 1 ] || [ "$a17_coloros" = 1 ] || [ "$a17_gsi" = 1 ] || [ -f "$STAGE/uprobestats_payload.img" ]; }; then
         for key in ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release \
                    ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename; do
             [ "$key" = ro.build.version.sdk_full ] && case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac && continue
@@ -2650,6 +2655,50 @@ ro.miui.backdrop_sampling_enabled=true"
                 echo "guest_props: $key=true for the session (experimental One UI 9.5 on One UI 8: camera off)" ||
                 echo "!!! guest_props: could not set $key; the guest's camera stack may still call One UI 8's cameraserver"
         fi
+    fi
+    # TrebleDroid GSI / RisingOS Revived MVP props (profile gsi_treble):
+    # minimal display/device/Treble flags only; never copy One UI PDA or Knox props.
+    if [ "$a17_gsi" = 1 ]; then
+        gsi_model=$(getprop ro.product.model | tr -cd 'A-Za-z0-9._ -')
+        [ -n "$gsi_model" ] || gsi_model="GSI"
+        gsi_bat=5000
+        if [ -r /sys/class/power_supply/battery/charge_full_design ]; then
+            _cfd=$(tr -dc '0-9' < /sys/class/power_supply/battery/charge_full_design 2>/dev/null || echo "")
+            case "$_cfd" in
+                ''|*[!0-9]*) ;;
+                *)
+                    _mah=$((_cfd / 1000))
+                    [ "$_mah" -ge 2000 ] && [ "$_mah" -le 15000 ] && gsi_bat=$_mah
+                    ;;
+            esac
+        fi
+        for kv in "ro.treble.enabled=true" "persist.bluetooth.enablenewavrcp=false"; do
+            sed -i "/^$(printf '%s' "${kv%%=*}" | sed 's/[.]/\\./g')=/d" "$NEW"
+            echo "$kv" >> "$NEW"
+        done
+        if grep -q '^ro\.rising\.' "$ROOTFS/system/build.prop" 2>/dev/null ||
+           { [ -f "$STAGE/guest.json" ] && grep -q '"rom_family": *"rising_revived"' "$STAGE/guest.json" 2>/dev/null; }; then
+            for kv in "ro.rising.device=$gsi_model" "ro.rising.battery_capacity=$gsi_bat"; do
+                sed -i "/^$(printf '%s' "${kv%%=*}" | sed 's/[.]/\\./g')=/d" "$NEW"
+                echo "$kv" >> "$NEW"
+            done
+        fi
+        gsi_dpi=$(getprop ro.sf.lcd_density)
+        case "$gsi_dpi" in ''|*[!0-9]*)
+            _gb=$(grep -m1 'mBaseDisplayInfo=DisplayInfo{' "$STAGE/display_host.txt" 2>/dev/null || true)
+            _gd=$(printf '%s\n' "$_gb" | sed -n 's/.* density \([0-9][0-9]*\)[ ,].*/\1/p' | head -n 1)
+            _gw=$(printf '%s\n' "$_gb" | sed -n 's/.* real \([0-9][0-9]*\) x [0-9]*.*/\1/p' | head -n 1)
+            _gp=$(cut -d' ' -f1 "$STAGE/host_panel_size" 2>/dev/null || true)
+            case "$_gd:$_gw:$_gp" in
+                *[!0-9:]*|:*|*::*|*:) gsi_dpi="" ;;
+                *) gsi_dpi=$(( (_gd * _gp + _gw / 2) / _gw )) ;;
+            esac ;;
+        esac
+        if [ -n "$gsi_dpi" ] && [ "$gsi_dpi" -ge 120 ] && [ "$gsi_dpi" -le 800 ]; then
+            sed -i "/^ro\.sf\.init\.lcd_density=/d" "$NEW"
+            echo "ro.sf.init.lcd_density=$gsi_dpi" >> "$NEW"
+        fi
+        echo "guest_props: gsi_treble MVP props applied (device=$gsi_model battery=${gsi_bat}mAh dpi=${gsi_dpi:-native}, no One UI PDA/Knox props copied)"
     fi
     # oneui8test13: One UI 9.5's SurfaceFlinger takes the panel's base density from ro.sf.init.lcd_density
     # alone ("ro.sf.init.lcd_density must be defined as a build property"), and without it falls back to 213:
