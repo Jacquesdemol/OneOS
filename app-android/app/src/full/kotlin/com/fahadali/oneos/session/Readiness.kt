@@ -136,7 +136,7 @@ object Readiness {
                 null
             }
             main.post {
-                if (outcome != null && outcome.good) {
+                if (outcome != null && outcome.kind.good) {
                     SessionPrefs.setLogsCollected(app, launch.sessionId, outcome.kind.name, outcome.afterSeconds)
                 } else {
                     LogJob.start(app, auto = true)
