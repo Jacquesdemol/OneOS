@@ -484,6 +484,8 @@ if [ -n "$GUEST_NS" ] && [ "$GUEST_NS" != "$HOST_NS" ]; then
                     [ -n "$GUEST_DEV" ] && [ "$(timeout 1 stat -L -c %d "$p/root/" 2>/dev/null)" = "$GUEST_DEV" ] || continue
                 fi
             fi
+            cg=$(awk -F: '$1 == "0" { print $3; exit }' "$p/cgroup" 2>/dev/null)
+            case "$cg" in /*) [ -f "/sys/fs/cgroup$cg/cgroup.freeze" ] && echo 0 > "/sys/fs/cgroup$cg/cgroup.freeze" 2>/dev/null ;; esac
             killed="$killed $pid:$(cat "$p/comm" 2>/dev/null)"
             # Speed: do not set a boot-status property for every killed process;
             # with ~100 guest processes that was most of the 34 s phase 1.
@@ -1186,7 +1188,8 @@ node() { # <sysfs block name>: prints a node for it
 }
 # The stage's own loop devices (system.raw, oneos_frp.img and APEX payloads),
 # now that nothing has them mounted. umount -l can leave delayed_mntput pending
-# briefly; retry detach up to 5s (25 x 200ms) until zero $S/* loop devices remain.
+# briefly; retry detach up to 5s (25 x 200ms). Count only loops that actually
+# clear (LOOP_CLR_FD returns 0 when it only sets autoclear=1 on an open loop).
 freed=0
 ltry=0
 remain=0
@@ -1201,9 +1204,12 @@ while [ $ltry -lt 25 ]; do
             remain=$((remain + 1))
             continue
         fi
-        nd=$(node ${b##*/}) && "$BB" losetup -d $nd 2>/dev/null && freed=$((freed + 1))
+        nd=$(node ${b##*/}) && "$BB" losetup -d $nd 2>/dev/null || true
         still=$("$BB" cat $b/loop/backing_file 2>/dev/null || true)
-        case "$still" in "$S/"*) remain=$((remain + 1)) ;; esac
+        case "$still" in
+            "$S/"*) remain=$((remain + 1)) ;;
+            *) freed=$((freed + 1)) ;;
+        esac
     done
     [ $remain -eq 0 ] && break
     sleep 0.2
@@ -1211,12 +1217,88 @@ while [ $ltry -lt 25 ]; do
 done
 say "stage loop devices detached: $freed (remaining=$remain, retries=$ltry)"
 if [ $remain -ne 0 ]; then
+    fatal_loops=0
     for b in /sys/block/loop*; do
         f=$("$BB" cat "$b/loop/backing_file" 2>/dev/null) || continue
         case "$f" in "$S/"*) ;; *) continue ;; esac
-        say "  remaining stage loop ${b##*/}: backing=$f autoclear=$("$BB" cat "$b/loop/autoclear" 2>/dev/null) holders=$("$BB" ls "$b/holders" 2>/dev/null | "$BB" tr '\n' ',')"
+        ln=${b##*/}
+        mm=$("$BB" cat "$b/dev" 2>/dev/null)
+        # Catch any pivot_root'd mount namespace still rooted on this loop's
+        # maj:min (hidden from the /local/tmp/oneos/ path grep above).
+        if [ -n "$mm" ]; then
+            killed_any=0
+            kseen=" "
+            for p in /proc/[0-9]*; do
+                [ -r "$p/mountinfo" ] || continue
+                "$BB" awk -v mm="$mm" '$3 == mm { f = 1 } END { exit !f }' "$p/mountinfo" 2>/dev/null || continue
+                mn=$(readlink "$p/ns/mnt" 2>/dev/null) || continue
+                [ -n "$mn" ] && [ "$mn" != "$I_NS" ] && [ "$mn" != "$B_NS" ] && [ "$mn" != "$SELF_NS" ] || continue
+                case "$kseen" in *" $mn "*) continue ;; esac
+                kseen="$kseen$mn "
+                say "  remaining stage loop $ln ($mm) mounted in session ns $mn (pid ${p##*/} $(cat "$p/comm" 2>/dev/null)): killing"
+                say "    killed: $(kill_ns "$mn")"
+                killed_any=1
+            done
+            if [ $killed_any = 1 ]; then
+                rt=0
+                while [ $rt -lt 5 ]; do
+                    nd=$(node "$ln") && "$BB" losetup -d "$nd" 2>/dev/null || true
+                    still=$("$BB" cat "$b/loop/backing_file" 2>/dev/null || true)
+                    case "$still" in "$S/"*) ;; *) break ;; esac
+                    sleep 0.2; rt=$((rt + 1))
+                done
+                still=$("$BB" cat "$b/loop/backing_file" 2>/dev/null || true)
+                case "$still" in
+                    "$S/"*) ;;
+                    *)
+                        freed=$((freed + 1))
+                        say "  stage loop $ln detached after killing session ns"
+                        continue
+                        ;;
+                esac
+            fi
+        fi
+        ac=$("$BB" cat "$b/loop/autoclear" 2>/dev/null)
+        ro=$("$BB" cat "$b/ro" 2>/dev/null)
+        hs=$("$BB" ls "$b/holders" 2>/dev/null | "$BB" tr '\n' ',')
+        mm_mnt=""
+        if [ -n "$mm" ]; then
+            for _mi in /proc/1/mountinfo /proc/[0-9]*/mountinfo; do
+                [ -r "$_mi" ] || continue
+                mm_mnt=$("$BB" awk -v mm="$mm" '$3 == mm { print FILENAME " " $4 " " $5; exit }' "$_mi" 2>/dev/null) || continue
+                [ -n "$mm_mnt" ] && break
+            done
+        fi
+        say "  remaining stage loop $ln: backing=$f dev=${mm:-?} ro=${ro:-?} autoclear=${ac:-?} holders=$hs mount=${mm_mnt:-none}"
+        # Log open fd/cwd/root/exe/maps hints without stat()ing targets (avoids FUSE hangs).
+        hcnt=0
+        for p in /proc/[0-9]*; do
+            [ $hcnt -ge 5 ] && break
+            pid=${p##*/}
+            [ "$pid" = "$$" ] && continue
+            hit=""
+            for lk in "$p/cwd" "$p/root" "$p/exe" "$p"/fd/*; do
+                tgt=$("$BB" readlink "$lk" 2>/dev/null) || continue
+                case "$tgt" in
+                    *"$S/rootfs"*|*"/dev/block/$ln"*|*"/dev/$ln"*|*"$f"*)
+                        hit="${lk#$p/}=$tgt"; break ;;
+                esac
+            done
+            if [ -z "$hit" ] && [ -r "$p/maps" ]; then
+                hit=$("$BB" grep -m1 -E "/local/tmp/oneos/rootfs|/dev/(block/)?${ln}([^0-9]|$)|$f" "$p/maps" 2>/dev/null | "$BB" cut -c1-120)
+            fi
+            if [ -n "$hit" ]; then
+                say "    holder pid $pid $(cat "$p/comm" 2>/dev/null): $hit"
+                hcnt=$((hcnt + 1))
+            fi
+        done
+        if [ -n "$hs" ] || [ -n "$mm_mnt" ] || [ "${ac:-0}" != 1 ] || [ "${ro:-0}" != 1 ]; then
+            fatal_loops=$((fatal_loops + 1))
+        else
+            say "!!! stage loop $ln ($f) still draining read-only (autoclear=1, no mounts, no holders); continuing in-place return"
+        fi
     done
-    failsafe "stage loop devices still attached ($remain) after 5s drain"
+    [ $fatal_loops -eq 0 ] || failsafe "stage loop devices still attached ($fatal_loops) after 5s drain"
 fi
 
 # Gate A, part 1: One UI's APEX devices, without reading through any module's
