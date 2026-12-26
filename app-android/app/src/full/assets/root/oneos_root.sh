@@ -1593,6 +1593,15 @@ check_files() { # <names>
             guest_panel_fit.sh) ;;
             # 0.5.75 (A26 Exynos: "Update" on every start): oneos_switch.sh writes these at every switch as well
             oneos_exynos_steady.sh|oneos_uxboost.sh|oneos_colormode.sh|oneos_aodfp.sh|oneos_aodzone.sh) ;;
+            # Session-generated scripts and hash-pinned patched copies written by oneos_switch.sh / guest_prepare.sh
+            # (keep in sync with StageStatus.RUNTIME; prevents false "Update" prompts after returning to One UI).
+            logcat_capture.sh|\
+            libaudioflinger_sb_patched.so|libaudiohal_aidl.session.so|libaudiohal_aidl_volcurve.so|\
+            libaudiohalvendorextn_disabled.so|libbluetooth_jni_patched.so|libutils_pwait2_shim.so|\
+            libvkmanager.session.so|oneui95_libaudiopolicycomponents.so|\
+            oneos_services_patched.jar|oneos_oplus_telephony_common_patched.jar|oneos_telephony_common_patched.jar|\
+            oneos_ColorPanoramicSystemUI_patched.apk|oneos_KeyguardPersonalityClocks_patched.apk|\
+            oneos_OplusScreenRecorder_patched.apk|oneos_Settings_patched.apk|oneos_Wallpapers_patched.apk) ;;
             *_patched*|*_payload.img|*.apk|*.jar|*.so|*.sh|*.tar|Fold8AngleRelay.dex|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_storaged|socket_exec|clean_apex_info_list.xml|oneui_floating_add.txt|oneos-*)
                 in_list "$n" "$1" || refuse "$n is in the stage but was not prepared (left from an older stage)" ;;
         esac

@@ -1,8 +1,14 @@
 package com.fahadali.oneos.session
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.fahadali.oneos.core.root.HomeSnapshot
+import com.fahadali.oneos.core.root.ReturnOutcomes
+import com.fahadali.oneos.core.root.RootScript
+import com.fahadali.oneos.core.root.RootShell
+import kotlin.concurrent.thread
 
 /**
  * What Home does by itself (the UX redesign, step 2), one job at a time and
@@ -88,8 +94,54 @@ object Readiness {
         val launch = SessionPrefs.lastLaunch(app) ?: return
         if (!launch.logsCollected && launch.endedSince() && logsTriedFor != launch.sessionId && check.phase == StageCheck.Phase.DONE) {
             logsTriedFor = launch.sessionId
-            // Off: as Skip saving logs (nothing kept, Boot and Update don't wait), without the wait.
-            if (SessionPrefs.autoLogs(app)) LogJob.start(app, auto = true) else SessionPrefs.setLogsCollected(app, launch.sessionId)
+            when {
+                SessionPrefs.autoLogs(app) -> LogJob.start(app, auto = true)
+                SessionPrefs.autoLogsOnError(app) -> collectIfError(app, launch)
+                else -> SessionPrefs.setLogsCollected(app, launch.sessionId)
+            }
+        }
+    }
+
+    /**
+     * Checks quickly whether the finished session ended cleanly in place.
+     * Reboots always count as errors and trigger [LogJob.start]; clean in-place returns
+     * (`USER_RETURN`, `APP_RETURN`, `DRY_RUN`) skip the slow bundle save and record their outcome.
+     */
+    private fun collectIfError(app: Context, launch: SessionPrefs.Launch) {
+        if (launch.rebootedSince()) {
+            LogJob.start(app, auto = true)
+            return
+        }
+        val main = Handler(Looper.getMainLooper())
+        val s = RootScript.STAGE
+        val marker = "@@ONEOS_TAKEOVER_SPLIT@@"
+        val cmd = "(tail -c 65536 $s/auto_return.log 2>/dev/null || true); printf '\\n%s\\n' '$marker'; (tail -c 65536 $s/takeover_app.log 2>/dev/null || true)"
+        thread(name = "oneos-log-outcome", isDaemon = true) {
+            val out = StringBuilder()
+            val end = RootShell(cmd).run(
+                feed = null,
+                onLine = { line ->
+                    if (out.length < 160_000) out.append(line).append('\n')
+                },
+                silenceLimitMs = { 10_000L },
+                totalLimitMs = 10_000L,
+            )
+            val text = out.toString()
+            val splitIdx = text.indexOf(marker)
+            val autoReturn = if (splitIdx >= 0) text.substring(0, splitIdx) else text
+            val takeover = if (splitIdx >= 0) text.substring(splitIdx + marker.length) else ""
+            val outcome = if (end.exitCode == 0 && (autoReturn.isNotBlank() || takeover.isNotBlank())) {
+                ReturnOutcomes.parse(autoReturn, takeover, ReturnOutcomes.NO_RESTART)
+            } else {
+                null
+            }
+            main.post {
+                if (outcome != null && outcome.good) {
+                    SessionPrefs.setLogsCollected(app, launch.sessionId, outcome.kind.name, outcome.afterSeconds)
+                } else {
+                    LogJob.start(app, auto = true)
+                }
+            }
         }
     }
 }

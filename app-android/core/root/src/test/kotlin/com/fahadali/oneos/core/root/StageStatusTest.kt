@@ -343,7 +343,16 @@ class StageStatusTest {
         assertFalse(problems(Images.FIND_N6, PackageSets.N6_F8U, "f 0 700 10 oneos_wdog_feeder.sh\n").any { "oneos_wdog_feeder.sh" in it })
         // Nor are the Bring apps watcher and the camera hole helper the session writes (0.5.56: "Update" after every return).
         // 0.5.75: nor the five scripts oneos_switch.sh writes at every switch (A26: "Update" on every start).
-        for (n in listOf("bring_watch.sh", "guest_panel_fit.sh", "oneos_exynos_steady.sh", "oneos_uxboost.sh", "oneos_colormode.sh", "oneos_aodfp.sh", "oneos_aodzone.sh")) {
+        for (n in listOf(
+            "bring_watch.sh", "guest_panel_fit.sh", "oneos_exynos_steady.sh", "oneos_uxboost.sh",
+            "oneos_colormode.sh", "oneos_aodfp.sh", "oneos_aodzone.sh", "logcat_capture.sh",
+            "libaudioflinger_sb_patched.so", "libaudiohal_aidl.session.so", "libaudiohal_aidl_volcurve.so",
+            "libaudiohalvendorextn_disabled.so", "libbluetooth_jni_patched.so", "libutils_pwait2_shim.so",
+            "libvkmanager.session.so", "oneui95_libaudiopolicycomponents.so",
+            "oneos_services_patched.jar", "oneos_oplus_telephony_common_patched.jar", "oneos_telephony_common_patched.jar",
+            "oneos_ColorPanoramicSystemUI_patched.apk", "oneos_KeyguardPersonalityClocks_patched.apk",
+            "oneos_OplusScreenRecorder_patched.apk", "oneos_Settings_patched.apk", "oneos_Wallpapers_patched.apk",
+        )) {
             assertFalse(n, problems(Images.FIND_N6, PackageSets.N6_F8U, "f 0 755 10 $n\n").any { n in it })
         }
         // Any other script is still a leftover.

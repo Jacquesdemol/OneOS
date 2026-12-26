@@ -92,6 +92,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         toggle(sessions, R.string.advanced_heat_cap_title, R.string.advanced_heat_cap_summary, SessionPrefs.heatCap(ctx)) { SessionPrefs.setHeatCap(ctx, it) }
         toggle(sessions, R.string.advanced_full_logs_title, R.string.advanced_full_logs_summary, SessionPrefs.fullLogs(ctx)) { SessionPrefs.setFullLogs(ctx, it) }
         toggle(sessions, R.string.advanced_auto_logs_title, R.string.advanced_auto_logs_summary, SessionPrefs.autoLogs(ctx)) { SessionPrefs.setAutoLogs(ctx, it) }
+        toggle(sessions, R.string.advanced_auto_logs_on_error_title, R.string.advanced_auto_logs_on_error_summary, SessionPrefs.autoLogsOnError(ctx)) { SessionPrefs.setAutoLogsOnError(ctx, it) }
         toggle(sessions, R.string.advanced_share_files_title, R.string.advanced_share_files_summary, SessionPrefs.shareFiles(ctx)) { SessionPrefs.setShareFiles(ctx, it) }
         toggle(sessions, R.string.advanced_shared_folder_title, R.string.advanced_shared_folder_summary, SessionPrefs.sharedFolder(ctx)) { SessionPrefs.setSharedFolder(ctx, it) }
         toggle(sessions, R.string.usage_count_title, R.string.usage_count_summary, SessionPrefs.usageCount(ctx)) { SessionPrefs.setUsageCount(ctx, it) }
@@ -192,6 +193,8 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
             "setting_${R.string.last_title}" to OuiIcons.drawable.ic_oui_time,
             "setting_${R.string.advanced_heat_cap_title}" to OuiIcons.drawable.ic_oui_battery_filled,
             "setting_${R.string.advanced_full_logs_title}" to OuiIcons.drawable.ic_oui_file_type_txt,
+            "setting_${R.string.advanced_auto_logs_title}" to OuiIcons.drawable.ic_oui_file_type_zip,
+            "setting_${R.string.advanced_auto_logs_on_error_title}" to OuiIcons.drawable.ic_oui_report,
             "setting_${R.string.advanced_share_files_title}" to OuiIcons.drawable.ic_oui_share,
             "setting_${R.string.usage_count_title}" to OuiIcons.drawable.ic_oui_report,
             "session_logs" to OuiIcons.drawable.ic_oui_file_type_zip,

@@ -237,12 +237,15 @@ object SessionPrefs {
     fun setFullLogs(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("full_logs", enabled).apply() }
 
     /**
-     * Save logs after each session (Settings / Advanced), on by default. Off (owner 12-16: "a permanent toggle where it
-     * skips logs": he waited ~30 s after every return to tap Skip saving logs) means Readiness does not start the
-     * collection by itself; Last session can still save that session's logs until the next switch, as after Skip.
+     * Save logs after each session (Settings / Advanced), off by default so clean returns do not wait ~30 s.
+     * When off, [autoLogsOnError] (on by default) still saves logs automatically when a session ends in error or reboot.
      */
-    fun autoLogs(ctx: Context): Boolean = p(ctx).getBoolean("auto_logs", true)
+    fun autoLogs(ctx: Context): Boolean = p(ctx).getBoolean("auto_logs", false)
     fun setAutoLogs(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("auto_logs", enabled).apply() }
+
+    /** Save logs automatically only when the last session ended with an error/reboot/timeout/refusal (on by default). */
+    fun autoLogsOnError(ctx: Context): Boolean = p(ctx).getBoolean("auto_logs_on_error", true)
+    fun setAutoLogsOnError(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("auto_logs_on_error", enabled).apply() }
 
     /** Anonymous usage count (Settings / Advanced): on by default; off never sends the daily check-in. Kept by [UsageCheckIn]. */
     fun usageCount(ctx: Context): Boolean = UsageCheckIn.enabled(ctx)

@@ -312,6 +312,13 @@ data class StageStatus(
         val RUNTIME = setOf(
             "oneos_wdog_feeder.sh", "bring_watch.sh", "guest_panel_fit.sh",
             "oneos_exynos_steady.sh", "oneos_uxboost.sh", "oneos_colormode.sh", "oneos_aodfp.sh", "oneos_aodzone.sh",
+            "logcat_capture.sh",
+            "libaudioflinger_sb_patched.so", "libaudiohal_aidl.session.so", "libaudiohal_aidl_volcurve.so",
+            "libaudiohalvendorextn_disabled.so", "libbluetooth_jni_patched.so", "libutils_pwait2_shim.so",
+            "libvkmanager.session.so", "oneui95_libaudiopolicycomponents.so",
+            "oneos_services_patched.jar", "oneos_oplus_telephony_common_patched.jar", "oneos_telephony_common_patched.jar",
+            "oneos_ColorPanoramicSystemUI_patched.apk", "oneos_KeyguardPersonalityClocks_patched.apk",
+            "oneos_OplusScreenRecorder_patched.apk", "oneos_Settings_patched.apk", "oneos_Wallpapers_patched.apk",
         )
 
         /** The list's entry ids and their output files. */

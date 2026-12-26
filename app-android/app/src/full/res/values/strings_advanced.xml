@@ -482,5 +482,7 @@
     <string name="guest_fp_clear_done">Fingerprints added in other systems were removed. Your One UI fingerprints stay.</string>
     <string name="guest_fp_clear_failed">Could not remove them: %1$s</string>
     <string name="advanced_auto_logs_title">Save logs after each session</string>
-    <string name="advanced_auto_logs_summary">After you come back to One UI, the last session\'s logs are saved for reports. Turn off to skip that wait every time; you can still save them from Last session until your next switch.</string>
+    <string name="advanced_auto_logs_summary">Off by default. When on, saves logs after every return to One UI; when off, you can still save them from Last session until your next switch.</string>
+    <string name="advanced_auto_logs_on_error_title">Save logs only on error</string>
+    <string name="advanced_auto_logs_on_error_summary">On by default. Automatically saves logs only if a session restarted, crashed, timed out, or refused to start; clean returns skip saving logs.</string>
 </resources>
