@@ -76,30 +76,12 @@ for s in data misc misc/adb misc/profiles misc/user misc/bluedroid misc/bluetoot
          preapps-lib media/0 anr app local/tmp resource-cache oneos_fold8 oneos_pixel_hinge oneos_hinge; do
     no_symlink "$s"
 done
-GSI_TREBLE=0
-if [ "${ONEOS_GSI_TREBLE:-0}" = 1 ]; then
-    GSI_TREBLE=1
-elif [ -f "$STAGE/guest.json" ] && [ ! -L "$STAGE/guest.json" ] &&
-     [ "$(stat -c %u "$STAGE/guest.json" 2>/dev/null)" = 0 ] &&
-     grep -q '"profile": *"gsi_treble"' "$STAGE/guest.json" 2>/dev/null; then
-    GSI_TREBLE=1
-fi
-GSI_UNGUARDED=0
-if [ "$GSI_TREBLE" = 1 ] && [ "${ONEOS_GSI_ALLOW_UNGUARDED:-0}" = 1 ]; then
-    GSI_UNGUARDED=1
-fi
-rm -f "$STAGE/data/oneos_gsi_treble"
-[ "$GSI_TREBLE" = 1 ] && mkdir -p "$STAGE/data" && : > "$STAGE/data/oneos_gsi_treble"
 # The framework jars must be the ones built with the storage, installd and
 # power guards (scripts/make-overlays.sh records their hashes in guards.txt).
 if [ ! -f "$STAGE/guards.txt" ]; then
-    if [ "$GSI_UNGUARDED" = 1 ]; then
-        echo "WARNING: GSI_TREBLE MVP unguarded mode: $STAGE/guards.txt missing (ONEOS_GSI_ALLOW_UNGUARDED=1); continuing with host isolation checks active"
-    else
-        echo "ERROR: $STAGE/guards.txt missing: overlays not built with the guards; not starting the guest"
-        exit 3
-    fi
-else
+    echo "ERROR: $STAGE/guards.txt missing: overlays not built with the guards; not starting the guest"
+    exit 3
+fi
 # oplus-services_patched.jar too when guards.txt lists it; an image with
 # oplus-services.jar is refused below unless that one is bound. So are
 # vold_patched and service.incremental_patched.so (the guest vold as "gvld"),
@@ -122,7 +104,6 @@ for need in services_patched.jar $(awk '$2 == "oplus-services_patched.jar" || $2
     fi
 done
 echo "Guarded overlays verified: $(grep -v '^#' "$STAGE/guards.txt" | awk '{print $2}' | tr '\n' ' ')"
-fi
 # One UI's charging values saved by an earlier session that never returned in place (guest_start.sh saves them afresh).
 rm -f "$STAGE/data/oneos_charge_orig"
 # 0.5.37, a One UI 9.5 phone (LineageOS on the S26 Ultra 3e83bb78: system_server died at once in
@@ -373,14 +354,7 @@ if ! mount | grep -q "$ROOTFS "; then
         echo "WARNING: could not confirm that $LOOP is read-only (sysfs)"
     fi
     echo "Using LOOP: $LOOP (read-only)"
-    ROOTFS_FS=ext4
-    [ "$(od -An -tx4 -j1024 -N4 "$STAGE/system.raw" 2>/dev/null | tr -d ' ')" = "e0f5e1e2" ] && ROOTFS_FS=erofs
-    if ! $BB mount -t "$ROOTFS_FS" -o ro "$LOOP" "$ROOTFS"; then
-        echo "ERROR: could not mount system.raw ($ROOTFS_FS) on $ROOTFS; not starting the guest"
-        $BB losetup -d "$LOOP" 2>/dev/null || true
-        exit 3
-    fi
-    echo "Mounted system.raw as $ROOTFS_FS (read-only)"
+    $BB mount -t ext4 -o ro "$LOOP" "$ROOTFS"
 fi
 
 # /system_ext as its own mount (vivo OriginOS, 0.4.59). Its boot classpath has
@@ -395,42 +369,23 @@ fi
 # folder, hiding the link; the real folder is bound there at the end of the
 # setup (below), after every mount made under it. Everything until then uses
 # /system/system_ext (GUEST_SYSTEM_EXT). Other images are not touched.
-# For GSI_TREBLE SAR images, also isolate /product when it links to /system/product.
 SEXT_MOUNT=0
-PRODUCT_MOUNT=0
-_need_sext=0
-_need_prod=0
 if [ -L "$ROOTFS/system_ext" ] && [ "$(readlink "$ROOTFS/system_ext")" = /system/system_ext ] &&
    [ -d "$ROOTFS/system/system_ext" ] && [ ! -L "$ROOTFS/system/system_ext" ] &&
-   { grep -aq '/system_ext/framework/' "$ROOTFS/system/etc/classpaths/bootclasspath.pb" 2>/dev/null || [ "$GSI_TREBLE" = 1 ]; }; then
-    _need_sext=1
-fi
-if [ "$GSI_TREBLE" = 1 ] && [ -L "$ROOTFS/product" ] && [ "$(readlink "$ROOTFS/product")" = /system/product ] &&
-   [ -d "$ROOTFS/system/product" ] && [ ! -L "$ROOTFS/system/product" ]; then
-    _need_prod=1
-fi
-if [ "$_need_sext" = 1 ] || [ "$_need_prod" = 1 ]; then
+   grep -aq '/system_ext/framework/' "$ROOTFS/system/etc/classpaths/bootclasspath.pb" 2>/dev/null; then
     ROV="$STAGE/root_ov"
     [ ! -L "$ROV" ] || { echo "ERROR: $ROV is a symlink; not starting the guest"; exit 3; }
     mkdir -p "$ROV"
     mount | grep -q " $ROV " || $BB mount -t tmpfs -o size=64k,mode=755 tmpfs "$ROV"
     $BB mount --make-private "$ROV" 2>/dev/null || true
-    rm -rf "$ROV/up" && mkdir -p "$ROV/up" && chmod 755 "$ROV/up"
-    if [ "$_need_sext" = 1 ]; then
-        mkdir -p "$ROV/up/system_ext" && chmod 755 "$ROV/up/system_ext"
-        $BB chcon u:object_r:system_file:s0 "$ROV/up/system_ext" 2>/dev/null || true
-    fi
-    if [ "$_need_prod" = 1 ]; then
-        mkdir -p "$ROV/up/product" && chmod 755 "$ROV/up/product"
-        $BB chcon u:object_r:system_file:s0 "$ROV/up/product" 2>/dev/null || true
-    fi
+    rm -rf "$ROV/up" && mkdir -p "$ROV/up/system_ext" && chmod 755 "$ROV/up" "$ROV/up/system_ext"
+    $BB chcon u:object_r:system_file:s0 "$ROV/up/system_ext" 2>/dev/null || true
     if $BB mount -t overlay overlay -o "ro,lowerdir=$ROV/up:$ROOTFS" "$ROOTFS" &&
-       [ -f "$ROOTFS/system/etc/classpaths/bootclasspath.pb" ]; then
-        [ "$_need_sext" = 1 ] && [ -d "$ROOTFS/system_ext" ] && [ ! -L "$ROOTFS/system_ext" ] && SEXT_MOUNT=1
-        [ "$_need_prod" = 1 ] && [ -d "$ROOTFS/product" ] && [ ! -L "$ROOTFS/product" ] && PRODUCT_MOUNT=1
-        echo "SAR mount overlay prepared (SEXT_MOUNT=$SEXT_MOUNT PRODUCT_MOUNT=$PRODUCT_MOUNT)"
+       [ -d "$ROOTFS/system_ext" ] && [ ! -L "$ROOTFS/system_ext" ] && [ -f "$ROOTFS/system/etc/classpaths/bootclasspath.pb" ]; then
+        SEXT_MOUNT=1
+        echo "/system_ext: the boot classpath has /system_ext jars and the image links /system_ext; root overlay made, the folder is bound at the end"
     else
-        echo "ERROR: could not create SAR root overlay on $ROOTFS; not starting the guest"
+        echo "ERROR: could not give /system_ext its own mount (overlay on $ROOTFS); not starting the guest"
         exit 3
     fi
 fi
@@ -608,7 +563,7 @@ GUEST_SYSTEM_EXT="$ROOTFS/system_ext"
 # have /product and system/product -> /product, which in this namespace is One
 # UI's /product (see host_part_mounts at the top).
 GUEST_PRODUCT="$ROOTFS/system/product"
-[ "$PRODUCT_MOUNT" != 1 ] && [ -L "$GUEST_PRODUCT" ] && GUEST_PRODUCT="$ROOTFS/product"
+[ -L "$GUEST_PRODUCT" ] && GUEST_PRODUCT="$ROOTFS/product"
 ONEUI95_IMAGE=0
 if grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
     ONEUI95_IMAGE=1
@@ -641,7 +596,7 @@ A17_ON_A16=0
 A16_CAMERA=0
 rm -f "$STAGE/a16_camera_on" "$STAGE/coloros_mvp"
 if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
-   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$INFINITYX_A16_IMAGE" = 1 ] || [ "$COLOROS_A16_IMAGE" = 1 ] || [ "$GSI_TREBLE" = 1 ] || [ -f "$STAGE/uprobestats_payload.img" ]; } &&
+   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ "$INFINITYX_A16_IMAGE" = 1 ] || [ "$COLOROS_A16_IMAGE" = 1 ] || [ -f "$STAGE/uprobestats_payload.img" ]; } &&
    [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ]; then
     A17_ON_A16=1
     # 0.5.39: a set with framework_patched_oneui8.jar (patches/a16_camera.py: the same jar with One UI 8's
@@ -3403,8 +3358,7 @@ fi
 # services.jar that looks up "vold" next to this vold would get One UI's.
 # guest_start.sh reads oneos_vold_name and checks both names before going on.
 rm -f "$STAGE/data/oneos_vold_name"
-VG=0
-[ -f "$STAGE/guards.txt" ] && VG=$(awk '/^#/ { next } $2 == "vold_patched" { v = 1 } $2 == "service.incremental_patched.so" { i = 1 } END { print v + i }' "$STAGE/guards.txt")
+VG=$(awk '/^#/ { next } $2 == "vold_patched" { v = 1 } $2 == "service.incremental_patched.so" { i = 1 } END { print v + i }' "$STAGE/guards.txt")
 if [ "$VG" = 2 ]; then
     chmod 755 "$STAGE/vold_patched"
     chmod 644 "$STAGE/service.incremental_patched.so"
@@ -14255,42 +14209,6 @@ if [ "$SEXT_MOUNT" = 1 ]; then
         echo "ERROR: could not bind /system/system_ext onto /system_ext; not starting the guest"
         exit 3
     fi
-fi
-if [ "$PRODUCT_MOUNT" = 1 ]; then
-    if $BB mount --rbind "$ROOTFS/system/product" "$ROOTFS/product" &&
-       $BB mount --make-rprivate "$ROOTFS/product" 2>/dev/null &&
-       [ "$(stat -c %d:%i "$ROOTFS/product/etc" 2>/dev/null)" = "$(stat -c %d:%i "$ROOTFS/system/product/etc" 2>/dev/null)" ]; then
-        echo "/product: bound to /system/product (isolated SAR mount for gsi_treble guest)"
-    else
-        echo "ERROR: could not bind /system/product onto /product; not starting the guest"
-        exit 3
-    fi
-fi
-if [ "$GSI_TREBLE" = 1 ]; then
-    # Neutralize TrebleDroid phh/rw-system helpers that attempt forbidden remounts,
-    # setenforce changes, or blocking BT init actions inside the OneOS container.
-    GSI_STUBS="$STAGE/gsi_stubs"
-    rm -rf "$GSI_STUBS" && mkdir -p "$GSI_STUBS" && chmod 0755 "$GSI_STUBS"
-    printf '#!/system/bin/sh\n# Neutralized by OneOS gsi_treble profile\nexit 0\n' > "$GSI_STUBS/noop.sh"
-    chmod 0755 "$GSI_STUBS/noop.sh"
-    $BB chcon u:object_r:system_file:s0 "$GSI_STUBS/noop.sh" 2>/dev/null || true
-    for _gs in "$ROOTFS/system/bin/rw-system.sh" "$ROOTFS/system/bin/phh-securize.sh" "$ROOTFS/system/bin/vndk-detect"; do
-        if [ -f "$_gs" ] && [ ! -L "$_gs" ]; then
-            $BB mount -o bind,ro "$GSI_STUBS/noop.sh" "$_gs" &&
-                echo "gsi_treble: neutralized ${_gs#$ROOTFS} (RO stub bind)"
-        fi
-    done
-    _rc_i=0
-    for _rc in "$ROOTFS"/system/etc/init/*phh*.rc "$ROOTFS"/system/etc/init/*treble*.rc; do
-        [ -f "$_rc" ] && [ ! -L "$_rc" ] || continue
-        _rc_i=$((_rc_i + 1))
-        _out="$GSI_STUBS/init_${_rc_i}.rc"
-        sed -E 's/^([[:space:]]*)(mount|remount|setenforce|exec[[:space:]].*(rw-system|phh-securize|vndk-detect)|start[[:space:]]+bluetooth)/\1# [oneos-gsi] \2/' "$_rc" > "$_out"
-        chmod 0644 "$_out"
-        $BB chcon u:object_r:system_file:s0 "$_out" 2>/dev/null || true
-        $BB mount -o bind,ro "$_out" "$_rc" &&
-            echo "gsi_treble: scrubbed ${_rc#$ROOTFS} (RO stub bind)"
-    done
 fi
 # Phase 2 RF-01: Read-only bind-mounts of host APKs for packages listed in
 # $STAGE/data/oneos_bring/.ro_bind.list. Dynamic path resolution avoids hash drift

@@ -162,7 +162,7 @@ INSTALLD_OK_36="a7c17883707d9b0b85e3f75f6d83cb4522ba1d120026d29308b69da968945977
 INSTALLD_SHA_95=86a30991dbd5d91aeda1726ec860b12a2d057dd7b9ca3872f32376478078a23c
 RUNTIME_CODES="# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
 # Session scripts from switcher/assets plus the expected installd table.
-SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh disk_maint.sh continuity_bridge.sh thermal_profile.sh bt_diag.sh gsi_install.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf oneos_storaged oneos_simg2img OneOSOverlayDimen.dex OneOSAmbientTrigger.dex OneOSCsc.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSPixel18Corners.apk OneOSGsi18Corners.apk OneOSPixel18Display.apk OneOSDefaultRefresh.apk OneOSJackInput.apk OneOSNoHidlBiometrics.apk OneOSPowerProfile.apk OneOSHyperDoze.apk OneOSMicTile.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk oneos_c2nrect.so liboneos_sbaidl.so OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar samcam_oneui_compat.txt OneOSCamOneUiCompat-e5.m.jar OneOSCamOneUiCompat-f5.k.jar host_installd.txt"
+SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh disk_maint.sh continuity_bridge.sh thermal_profile.sh bt_diag.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf oneos_storaged OneOSOverlayDimen.dex OneOSAmbientTrigger.dex OneOSCsc.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSPixel18Corners.apk OneOSGsi18Corners.apk OneOSPixel18Display.apk OneOSDefaultRefresh.apk OneOSJackInput.apk OneOSNoHidlBiometrics.apk OneOSPowerProfile.apk OneOSHyperDoze.apk OneOSMicTile.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk oneos_c2nrect.so liboneos_sbaidl.so OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar samcam_oneui_compat.txt OneOSCamOneUiCompat-e5.m.jar OneOSCamOneUiCompat-f5.k.jar host_installd.txt"
 SET_COMMON="services_patched.jar oplus-services_patched.jar vold_patched service.incremental_patched.so OneOSGuest.apk ims-ext-common_patched.jar oplus-telephony-common_patched.jar surfaceflinger_patched guards.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img"
 # The Pixel sets (the Fold's 0.3.7, the S26 Ultra's 0.4.10, the Pixel 9 Pro XL's 0.4.22): services.jar with the guest vold as gvld, the signal
 # poll, Pixel's status bar RRO, the in-guest OneOS app and its own payloads.
@@ -177,7 +177,6 @@ SET_LINEAGE="services_patched.jar framework_patched.jar vold_patched service.inc
 SET_PIXELOS="services_patched.jar framework_patched.jar vold_patched service.incremental_patched.so libcamera_client_patched.so telephony-common_patched.jar guards.txt ims-ext-common_patched.jar oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk OneOSGuest.apk OneOSPixelDoze.apk OneOSBrightnessRange.apk OneOSBrightnessRange34.apk OneOSPixelStatusBar.apk OneOSFoldCutout.apk OneOSTabletQs.apk oneos-apex-requires.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img bt_payload.img nfcservices_payload.img telephonycore_payload.img conscrypt_payload.img profiling_payload.img gmssystem_payload.img"
 # Evolution X 12.4 (0.5.56, Redmi Note 13 Pro 5G build): the PixelOS set with Samsung Camera.
 SET_EVOX="services_patched.jar framework_patched.jar vold_patched service.incremental_patched.so libcamera_client_patched.so telephony-common_patched.jar guards.txt ims-ext-common_patched.jar oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk OneOSGuest.apk OneOSPixelDoze.apk OneOSBrightnessRange.apk OneOSBrightnessRange34.apk OneOSPixelStatusBar.apk OneOSFoldCutout.apk OneOSTabletQs.apk oneos-apex-requires.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img bt_payload.img nfcservices_payload.img telephonycore_payload.img conscrypt_payload.img profiling_payload.img gmssystem_payload.img samcam_a.tar samcam_bar.tar"
-SET_RISING="services_patched.jar vold_patched service.incremental_patched.so framework_patched.jar framework_patched_oneui8.jar framework_patched_oneui85.jar telephony-common_patched.jar libcamera_client_patched.so guards.txt OneOSGuest.apk oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk OneOSFoldCutout.apk OneOSPixelStatusBar.apk libbootanimation_preapex_patched.so oneos-apex-requires.txt tethering_connectivity_native_a17.so adservices_payload.img appsearch_payload.img art_payload.img bt_payload.img configinfrastructure_payload.img conscrypt_payload.img crashrecovery_payload.img devicelock_payload.img extservices_payload.img gmssystem_payload.img healthfitness_payload.img i18n_payload.img ipsec_payload.img media.swcodec_payload.img media_payload.img mediaprovider_payload.img neuralnetworks_payload.img nfcservices_payload.img ondevicepersonalization_payload.img os.statsd_payload.img permission_payload.img profiling_payload.img resolv_payload.img rkpd_payload.img runtime_payload.img scheduling_payload.img sdkext_payload.img telephonycore_payload.img tzdata_payload.img uprobestats_payload.img uwb_payload.img webapp_payload.img wifi_payload.img"
 # Android 18 Developer Preview (testing on the A36): Google's GSI; the Evolution X set's files from its own image.
 SET_ANDROIDPREVIEW="services_patched.jar framework_patched.jar vold_patched service.incremental_patched.so libcamera_client_patched.so telephony-common_patched.jar guards.txt oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk OneOSGuest.apk OneOSPixelDoze.apk OneOSBrightnessRange.apk OneOSBrightnessRange34.apk OneOSPixelStatusBar.apk OneOSFoldCutout.apk OneOSTabletQs.apk oneos-apex-requires.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img bt_payload.img nfcservices_payload.img telephonycore_payload.img conscrypt_payload.img profiling_payload.img samcam_a.tar samcam_bar.tar libcameracompatbilityinfo_patched.so libbootanimation_preapex_patched.so os.statsd_payload.img uprobestats_payload.img"
 # The HyperOS set (docs/hyperos.md; every phone from 0.4.31): services.jar and Xiaomi's two guarded jars, the signal poll, the
@@ -1055,7 +1054,6 @@ a17_on_a16_set() { # <profile> <image>
             pixelos17-onyx) echo pixelos-a16; return 0 ;;
             infinityx41-findx9u) echo infinityx-a16; return 0 ;;
             lineage24-infiniti) echo lineage-a16; return 0 ;;
-            rising9-revived) echo rising-a16; return 0 ;;
         esac
     fi
     # Pixel 18 with its One UI 8 set (0.5.62 tester APK on the S22s; 0.5.64 every phone of the list, Profiles.withPixel18OnA16).
@@ -1109,7 +1107,6 @@ image_raw() {
         oxygenos16-cph2745) echo "12273344512 dafbb026f97692b7d59b8f4ae2f46773e88e0d5bf0e1fee46b3636ff56b06e90" ;;
         oxygenos17-opd2514) echo "11920068608 3fd6ea6021333e942c985067e8d2fdf4ce6f28494cdfb182b07a76b07233c81c" ;;
         originos7-pd2609ma) echo "15998222336 9eab3c6de0938a8f31a96be0bfdc9d2c511198aa40704e0206bd633becfdd8ee" ;;
-        rising9-revived) echo "4449050624 d8d1816bc1a55bff7b2e9b020aa4a7105071bfbbb15c39a8c06526fcc155baa2" ;;
         *) return 1 ;;
     esac
 }
@@ -1153,7 +1150,6 @@ set_files() {
         lineage-a16) echo "$SET_LINEAGE devicelock_payload.img framework_patched_oneui8.jar framework_patched_oneui85.jar ipsec_payload.img media.swcodec_payload.img media_payload.img neuralnetworks_payload.img npumanager_payload.img os.statsd_payload.img resolv_payload.img scheduling_payload.img tethering_connectivity_native_a17.so tzdata_payload.img uprobestats_payload.img uwb_payload.img webapp_payload.img" ;;
         pixelos-a16) echo "$SET_PIXELOS devicelock_payload.img framework_patched_oneui8.jar framework_patched_oneui85.jar ipsec_payload.img media.swcodec_payload.img media_payload.img neuralnetworks_payload.img npumanager_payload.img os.statsd_payload.img resolv_payload.img scheduling_payload.img tethering_connectivity_native_a17.so tzdata_payload.img uprobestats_payload.img uwb_payload.img webapp_payload.img" ;;
         infinityx-a16) echo "$SET_INFINITYX SystemUI_glyph.apk devicelock_payload.img framework_patched_oneui8.jar framework_patched_oneui85.jar ipsec_payload.img media.swcodec_payload.img media_payload.img neuralnetworks_payload.img npumanager_payload.img os.statsd_payload.img resolv_payload.img scheduling_payload.img tethering_connectivity_native_a17.so tzdata_payload.img uprobestats_payload.img uwb_payload.img webapp_payload.img" ;;
-        rising-a16) echo "$SET_RISING" ;;
         oxygen16) echo "$SET_OXYGENOS" ;;
         oxygen17pad) echo "$SET_OXYGENPAD" ;;
         originos) echo "$SET_ORIGINOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
@@ -1192,7 +1188,6 @@ set_image() {
         lineage-a16) echo lineage24-infiniti ;;
         pixelos-a16) echo pixelos17-onyx ;;
         infinityx-a16) echo infinityx41-findx9u ;;
-        rising-a16) echo rising9-revived ;;
         pixel18-a16) echo pixel18-panther ;;
         oxygen16) echo oxygenos16-cph2745 ;;
         oxygen17pad) echo oxygenos17-opd2514 ;;
@@ -1210,7 +1205,7 @@ set_image() {
 image_family() {
     case "$1" in
         coloros17-findn6|coloros17-findx9u|coloros17-findx9u-in|coloros17-findx9u-in-1105) echo coloros ;;
-        pixel11fold-yogi|pixel11pro-kodiak|pixel9proxl-komodo|evox17-garnet|android18-gsi|pixel18-panther|rising9-revived) echo pixel ;;
+        pixel11fold-yogi|pixel11pro-kodiak|pixel9proxl-komodo|evox17-garnet|android18-gsi|pixel18-panther) echo pixel ;;
         pixelos17-onyx) echo pixelos ;;
         infinityx41-findx9u) echo infinityx ;;
         lineage24-infiniti) echo lineage ;;
@@ -1264,7 +1259,7 @@ pair_set() { # <profile> <image>
 # Executables 0755 (as scripts/deploy-phone.sh pushes them; PackageFile.mode).
 file_mode() {
     case "$1" in
-        *.sh|guest_root|guest_zygiskd|guest_zygisk_ptrace|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_bpf_ringbuf|oneos_storaged|oneos_simg2img|surfaceflinger_patched|vold_patched) echo 0755 ;;
+        *.sh|guest_root|guest_zygiskd|guest_zygisk_ptrace|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_bpf_ringbuf|oneos_storaged|surfaceflinger_patched|vold_patched) echo 0755 ;;
         *) echo 0644 ;;
     esac
 }
@@ -1525,7 +1520,7 @@ a17_on_a16() {
             ;;
         # Evolution X (0.5.57 testing APK on the S22s), PixelOS, Infinity-X and LineageOS (0.5.69, every build) with their
         # One UI 8 sets on AOSP_A16_PROFILES; their sets read the codes at runtime too.
-        evox17-garnet|pixelos17-onyx|infinityx41-findx9u|lineage24-infiniti|rising9-revived) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$AOSP_A16_PROFILES" ;;
+        evox17-garnet|pixelos17-onyx|infinityx41-findx9u|lineage24-infiniti) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$AOSP_A16_PROFILES" ;;
         # Pixel 18 (0.5.62 tester APK on the S22s; 0.5.64 the phones ColorOS 17 runs on).
         pixel18-panther) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
         # 0.5.59 (pull request #416): Nothing OS 5 on the same S22s; its set reads the codes at runtime too.
@@ -1598,7 +1593,7 @@ check_files() { # <names>
             guest_panel_fit.sh) ;;
             # 0.5.75 (A26 Exynos: "Update" on every start): oneos_switch.sh writes these at every switch as well
             oneos_exynos_steady.sh|oneos_uxboost.sh|oneos_colormode.sh|oneos_aodfp.sh|oneos_aodzone.sh) ;;
-            *_patched*|*_payload.img|*.apk|*.jar|*.so|*.sh|*.tar|Fold8AngleRelay.dex|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_storaged|oneos_simg2img|socket_exec|clean_apex_info_list.xml|oneui_floating_add.txt|oneos-*)
+            *_patched*|*_payload.img|*.apk|*.jar|*.so|*.sh|*.tar|Fold8AngleRelay.dex|zygote_exec|oneos_btaudio|oneos_essential_key|oneos_storaged|socket_exec|clean_apex_info_list.xml|oneui_floating_add.txt|oneos-*)
                 in_list "$n" "$1" || refuse "$n is in the stage but was not prepared (left from an older stage)" ;;
         esac
     done

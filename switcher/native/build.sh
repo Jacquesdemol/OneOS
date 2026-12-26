@@ -41,11 +41,6 @@ if [ -n "$NDK" ] && [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" 
     ls -la "$DIR/../assets/oneos_storaged"
 
     "$CC" --target=aarch64-linux-android29 -static -O2 -Wall -Wextra \
-        -o "$DIR/../assets/oneos_simg2img" "$DIR/oneos_simg2img.c"
-    "$STRIP" "$DIR/../assets/oneos_simg2img"
-    ls -la "$DIR/../assets/oneos_simg2img"
-
-    "$CC" --target=aarch64-linux-android29 -static -O2 -Wall -Wextra \
         -o "$DIR/../assets/guest_root" "$DIR/guest_root.c"
     "$STRIP" "$DIR/../assets/guest_root"
     ls -la "$DIR/../assets/guest_root"
@@ -67,10 +62,6 @@ elif command -v zig >/dev/null 2>&1; then
     chmod 0755 "$DIR/../assets/oneos_storaged"
     ls -la "$DIR/../assets/oneos_storaged"
     zig cc -target aarch64-linux-musl -static -O2 -s -Wall -Wextra \
-        "$DIR/oneos_simg2img.c" -o "$DIR/../assets/oneos_simg2img"
-    chmod 0755 "$DIR/../assets/oneos_simg2img"
-    ls -la "$DIR/../assets/oneos_simg2img"
-    zig cc -target aarch64-linux-musl -static -O2 -s -Wall -Wextra \
         "$DIR/guest_root.c" -o "$DIR/../assets/guest_root"
     chmod 0755 "$DIR/../assets/guest_root"
     ls -la "$DIR/../assets/guest_root"
@@ -84,10 +75,6 @@ elif command -v clang >/dev/null 2>&1 && { [ "$(uname -m)" = "aarch64" ] || [ "$
         "$DIR/oneos_storaged.c" -o "$DIR/../assets/oneos_storaged"
     chmod 0755 "$DIR/../assets/oneos_storaged"
     ls -la "$DIR/../assets/oneos_storaged"
-    clang -static -O2 -s -Wall -Wextra \
-        "$DIR/oneos_simg2img.c" -o "$DIR/../assets/oneos_simg2img"
-    chmod 0755 "$DIR/../assets/oneos_simg2img"
-    ls -la "$DIR/../assets/oneos_simg2img"
     clang -static -O2 -s -Wall -Wextra \
         "$DIR/guest_root.c" -o "$DIR/../assets/guest_root"
     chmod 0755 "$DIR/../assets/guest_root"

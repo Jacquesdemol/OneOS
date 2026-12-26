@@ -50,7 +50,7 @@ jobs:
           sudo apt-get install -y busybox-static dash python3 shellcheck
           find . -name '*.sh' -not -path './.git/*' | sort | xargs -n1 sh -n
           python3 -I scripts/check-shell.py
-          for s in switcher/assets/disk_maint.sh switcher/assets/continuity_bridge.sh switcher/assets/thermal_profile.sh switcher/assets/bt_diag.sh switcher/assets/gsi_install.sh; do
+          for s in switcher/assets/disk_maint.sh switcher/assets/continuity_bridge.sh switcher/assets/thermal_profile.sh switcher/assets/bt_diag.sh; do
             if [ -f "$s" ]; then
               shellcheck -s sh -e SC2039,SC2166,SC3043 "$s" || echo "::warning::shellcheck reported notices in $s"
             fi
@@ -85,7 +85,6 @@ jobs:
           ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
         run: |
           sh switcher/native/build.sh
-          test -x switcher/assets/oneos_simg2img
           sh switcher/patches/build_edm_stub.sh
 
       - name: Prepare signing keystore (or fallback to debug)

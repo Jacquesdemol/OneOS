@@ -88,7 +88,6 @@ jobs:
           ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
         run: |
           sh switcher/native/build.sh
-          test -x switcher/assets/oneos_simg2img
           sh switcher/patches/build_edm_stub.sh
 
       - name: Prepare release signing keystore

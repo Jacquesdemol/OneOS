@@ -170,43 +170,22 @@ fi
 [ -d "$STAGE" ] && [ ! -L "$STAGE" ] || refuse "$STAGE is missing or not a directory"
 root_only "$STAGE" || app_refuse "$STAGE is not root's or is writable by others ($(stat -c '%U:%G %A' "$STAGE" 2>/dev/null))"
 [ -f "$STAGE/system.raw" ] || refuse "the guest image ($STAGE/system.raw) is not staged"
-GSI_TREBLE=0
-if [ "${ONEOS_GSI_TREBLE:-0}" = 1 ]; then
-    GSI_TREBLE=1
-elif [ -f "$STAGE/guest.json" ] && [ ! -L "$STAGE/guest.json" ] && root_only "$STAGE/guest.json" &&
-     grep -q '"profile": *"gsi_treble"' "$STAGE/guest.json" 2>/dev/null; then
-    GSI_TREBLE=1
-fi
-GSI_UNGUARDED=0
-if [ "$GSI_TREBLE" = 1 ] && [ "${ONEOS_GSI_ALLOW_UNGUARDED:-0}" = 1 ]; then
-    GSI_UNGUARDED=1
-fi
-rm -f "$STAGE/guest_gsi_treble"
-[ "$GSI_TREBLE" = 1 ] && : > "$STAGE/guest_gsi_treble"
 for f in oneos_switch.sh guest_prepare.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh \
-         check_host_apex.sh bridges.sh fold8_coloros.sh guest_google.sh zygote_exec; do
+         check_host_apex.sh bridges.sh fold8_coloros.sh guest_google.sh zygote_exec guards.txt services_patched.jar; do
     [ -f "$STAGE/$f" ] || refuse "$STAGE/$f is missing"
 done
-if [ "$GSI_UNGUARDED" = 1 ] && [ ! -f "$STAGE/guards.txt" ]; then
-    echo "WARNING: GSI_TREBLE MVP unguarded mode: guards.txt/services_patched.jar missing (ONEOS_GSI_ALLOW_UNGUARDED=1); host lock & mount guards stay active"
-    GUARD_JARS=""
-else
-    for f in guards.txt services_patched.jar; do
-        [ -f "$STAGE/$f" ] || refuse "$STAGE/$f is missing"
-    done
-    # The guarded jars: services_patched.jar, and oplus-services_patched.jar for a
-    # ColorOS image, miui-services_patched.jar and apprecovery.proinstaller_patched.jar
-    # for a HyperOS one (guards.txt lists what make-overlays.sh built;
-    # guest_prepare.sh refuses an image with oplus-services.jar or miui-services.jar
-    # that lacks them). A set's
-    # vold_patched and service.incremental_patched.so (Pixel 17, and ColorOS 17
-    # since 0.4.8) go with its guarded jars (the guest vold as "gvld", run 44), so
-    # they are checked the same way.
-    GUARD_JARS="services_patched.jar $(awk '/^#/ { next } $2 == "oplus-services_patched.jar" || $2 == "vold_patched" || $2 == "service.incremental_patched.so" ||
-                                           $2 == "miui-services_patched.jar" || $2 == "apprecovery.proinstaller_patched.jar" ||
-                                           $2 == "framework_patched.jar" || $2 == "miui-wifi-service_patched.jar" || $2 == "miui-telephony-common_patched.jar" ||
-                                           $2 == "telephony-common_patched.jar" || $2 == "framework_patched_oneui95.jar" || $2 == "framework_patched_oneui8.jar" || $2 == "service-bluetooth_patched.jar" { print $2 }' "$STAGE/guards.txt")"
-fi
+# The guarded jars: services_patched.jar, and oplus-services_patched.jar for a
+# ColorOS image, miui-services_patched.jar and apprecovery.proinstaller_patched.jar
+# for a HyperOS one (guards.txt lists what make-overlays.sh built;
+# guest_prepare.sh refuses an image with oplus-services.jar or miui-services.jar
+# that lacks them). A set's
+# vold_patched and service.incremental_patched.so (Pixel 17, and ColorOS 17
+# since 0.4.8) go with its guarded jars (the guest vold as "gvld", run 44), so
+# they are checked the same way.
+GUARD_JARS="services_patched.jar $(awk '/^#/ { next } $2 == "oplus-services_patched.jar" || $2 == "vold_patched" || $2 == "service.incremental_patched.so" ||
+                                       $2 == "miui-services_patched.jar" || $2 == "apprecovery.proinstaller_patched.jar" ||
+                                       $2 == "framework_patched.jar" || $2 == "miui-wifi-service_patched.jar" || $2 == "miui-telephony-common_patched.jar" ||
+                                       $2 == "telephony-common_patched.jar" || $2 == "framework_patched_oneui95.jar" || $2 == "framework_patched_oneui8.jar" || $2 == "service-bluetooth_patched.jar" { print $2 }' "$STAGE/guards.txt")"
 
 if [ "$APP" = 1 ]; then
     # Every staged file (files.sha256, written by the app's root script; all
@@ -349,7 +328,7 @@ for need in $GUARD_JARS; do
 done
 # The guest vold as "gvld" takes both binaries (guest_prepare.sh refuses one
 # alone too, but only once One UI's framework is stopped).
-[ -f "$STAGE/guards.txt" ] && [ "$(awk '/^#/ { next } $2 == "vold_patched" { v = 1 } $2 == "service.incremental_patched.so" { i = 1 } END { print v + i }' "$STAGE/guards.txt")" = 1 ] &&
+[ "$(awk '/^#/ { next } $2 == "vold_patched" { v = 1 } $2 == "service.incremental_patched.so" { i = 1 } END { print v + i }' "$STAGE/guards.txt")" = 1 ] &&
     refuse "guards.txt lists only one of vold_patched and service.incremental_patched.so (a half-built set)"
 # Host screen lock / biometric protection (Phase 4): never clear or modify host
 # locksettings / Weaver SP blobs / QBT2608 fingerprint state before switching.
@@ -2270,13 +2249,7 @@ GUEST_BT_DISABLED=0
 case "${ONEOS_GUEST_BT_DISABLE:-auto}" in
     1) GUEST_BT_DISABLED=1 ;;
     0) GUEST_BT_DISABLED=0 ;;
-    *)
-        if [ "$GSI_TREBLE" = 1 ]; then
-            GUEST_BT_DISABLED=1
-        elif [ "$_bt_is_a17" = 1 ] && [ "$_bt_is_miui" = 0 ] && [ "$_bt_is_oneui" = 0 ]; then
-            GUEST_BT_DISABLED=1
-        fi
-        ;;
+    *) [ "$_bt_is_a17" = 1 ] && [ "$_bt_is_miui" = 0 ] && [ "$_bt_is_oneui" = 0 ] && GUEST_BT_DISABLED=1 ;;
 esac
 rm -f "$STAGE/guest_bt_disabled" "$STAGE/data/oneos_guest_bt_disabled"
 if [ "$GUEST_BT_DISABLED" = 1 ]; then
@@ -4577,12 +4550,6 @@ while true; do
                 timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd bluetooth_manager disable >/dev/null 2>&1 ||
                     timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/svc bluetooth disable >/dev/null 2>&1 || true
                 echo \"[UI Activator] Bluetooth: off (Android 17 non-HyperOS/non-OneUI guest; battery saving, ONEOS_GUEST_BT_DISABLE=0 enables)\"
-            fi
-            if [ $GSI_TREBLE = 1 ]; then
-                for _pcs in com.google.android.as com.google.android.as.oss; do
-                    timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 \$_pcs >/dev/null 2>&1 || true
-                done
-                echo \"[UI Activator] gsi_treble: Private Compute Services disabled (RisingOS MVP)\"
             fi
             # Window-level blur (run 44, owner): guest_props.sh tells SurfaceFlinger
             # blur is supported, but the Pixel kept \"Allow window-level blurs\" off

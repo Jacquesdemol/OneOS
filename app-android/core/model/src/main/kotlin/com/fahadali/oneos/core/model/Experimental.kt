@@ -44,7 +44,6 @@ object Experimental {
         Images.ID_PIXELOS_ONYX to PackageSets.ID_PIXELOS_A16,
         Images.ID_INFINITYX to PackageSets.ID_INFINITYX_A16,
         Images.ID_LINEAGE to PackageSets.ID_LINEAGE_A16,
-        Images.ID_RISING_REVIVED to PackageSets.ID_RISING_A16,
     )
 
     /**
@@ -60,8 +59,8 @@ object Experimental {
     /** The image's SDK it accepts there. */
     const val A17_IMAGE_SDK = 37
 
-    /** The SDK 37 images the tester build accepts on an SDK 36 phone: One UI 9.5, Infinity-X, ColorOS 17, Nothing OS 5, Evolution X, HyperOS 4 Global, and RisingOS Revived. */
-    val A17_ON_A16_IMAGES: Set<String> = setOf(Images.ID_ONEUI95, Images.ID_INFINITYX, Images.ID_FIND_X9U_IN_1105, Images.ID_NOTHING_ASTEROIDS, Images.ID_EVOX_GARNET, Images.ID_HYPEROS_HONGKONG, Images.ID_RISING_REVIVED)
+    /** The SDK 37 images the tester build accepts on an SDK 36 phone: One UI 9.5, Infinity-X, ColorOS 17, Nothing OS 5, Evolution X, and HyperOS 4 Global. */
+    val A17_ON_A16_IMAGES: Set<String> = setOf(Images.ID_ONEUI95, Images.ID_INFINITYX, Images.ID_FIND_X9U_IN_1105, Images.ID_NOTHING_ASTEROIDS, Images.ID_EVOX_GARNET, Images.ID_HYPEROS_HONGKONG)
 
     /**
      * One UI 9.5 on a One UI 8 phone, in a build with [on]; Infinity-X, ColorOS 17 ([PackageSets.ID_COLOROS17_A16] /

@@ -337,21 +337,6 @@ BUILDS = [
         "service.incremental.so": "1339d102b7b94e15c0b0c55b2da5cdafc9535bffada6f6add31ff292c54bae9a",
         "crashrecovery-google.capex": "3e1b708504c3e9ab5e4716ea9467f04938ce34162c3e985d3caa488d7e8343c6",
     }, [("vold", 0xe15d, NAME), ("vold", 0x6a054, TRY_START), ("service.incremental.so", 0x9b0a, NAME)]),
-    # RisingOS Revived 9.0 (Doze-off/Rising-revived_treble, 2026-12-07, CP2A.260605.016, TrebleDroid SAR GAPPS):
-    # VoldNativeService::start() (0x66244) takes the binary's only "\0vold\0" at 0xe290 (adrp 0xe000 + add 0x290 at
-    # 0x66280..0x66284, then String16; the other 9 references at 0xa3a78..0xa3e4c are log tags in
-    # umountStorageDirs/remountStorageDirs/handleAppStorageDirs). VendorVoldNativeService::try_start() (0x65bfc) has
-    # the binary's only tbz w19, #0, +0xd4 (b3060036) at 0x65c6c, right after
-    # isDeclared("android.system.vold.IVold/default", adr 0x13edf at 0x65c18) through the service manager's vtable
-    # +0x48 and mov w19, w0. service.incremental.so has the binary's only "\0vold\0" at 0x64501 with its two lookups
-    # (adr at 0xc05bc in BinderIncrementalService::start, adrp + add at 0xc2b18..0xc2b1c in
-    # RealServiceManager::getVoldService with String16(s, 4)). Its com.android.crashrecovery.apex has AOSP's
-    # RescueParty.isDisabled (persist.sys.enable_rescue, DeviceConfig flag, eng/userdebug, persist.sys.disable_rescue).
-    ("RisingOS Revived 9.0 CP2A.260605.016 (2026-12-07)", {
-        "vold": "cc6561d96d713a2f18cca06cf4445e198014dff2405b210ce649ea0589ae8921",
-        "service.incremental.so": "03fdc0558874b1396558aa2a424d322895837bb8458b469d44a6a77c5d8b4df7",
-        "crashrecovery-aosp.apex": "12df23d2a35a0986c412b4ce2564edd2e40735f0bc05277c0fa8767905b1a4f0",
-    }, [("vold", 0xe28f, NAME), ("vold", 0x65c6c, TRY_START), ("service.incremental.so", 0x64500, NAME)]),
 ]
 def read(name):
     p = os.path.join(work, name)
@@ -1362,7 +1347,7 @@ rm -rf "$WORK/inj" "$WORK/TeleService.apk" "$WORK/telephony-common.jar"
 if [ "${HYPEROS_FW:-0}" = 1 ] && [ -f "$OUT/framework_patched.jar" ]; then
     cp "$OUT/framework_patched.jar" "$WORK/framework-cam.jar"
 fi
-rm -f "$OUT/framework_patched.jar" "$OUT/framework_patched_oneui8.jar" "$OUT/framework_patched_oneui85.jar" "$OUT/libcamera_client_patched.so" "$OUT/libcameracompatbilityinfo_patched.so"
+rm -f "$OUT/framework_patched.jar" "$OUT/libcamera_client_patched.so" "$OUT/libcameracompatbilityinfo_patched.so"
 # ONEOS_NO_CAMERA_ABI=1: no camera bridge in this set (0.4.66, the Android 16 OxygenOS set for One UI 8
 # phones: the host tables here are One UI 9's; One UI 8's camera numbering is not on the server yet).
 # The guest's camera then does not work; everything else is built as usual.
@@ -1389,34 +1374,6 @@ elif in_image /system/framework/framework.jar; then
     if [ "${ONEOS_A16_HOST:-0}" = 1 ] && [ -f "$OUT/framework_patched.jar" ]; then
         "$ROOT/scripts/patch-built-jar.sh" "$OUT/framework_patched.jar" "$ROOT/switcher/patches/a16_connectivity_compat.py" "$OUT/framework_patched.jar.a16"
         mv -f "$OUT/framework_patched.jar.a16" "$OUT/framework_patched.jar"
-        # One UI 8 / 8.5 camera-ABI framework jars (guest_prepare.sh selects oneui8 vs oneui85 by ro.build.version.oneui).
-        rm -rf "$WORK/fw_img" "$WORK/dx"
-        java -jar "$APKTOOL" d -q -f -r -o "$WORK/fw_img" "$WORK/framework-cam.jar"
-        PROXY='android/hardware/ICameraService$Stub$Proxy.smali'
-        PROXY_DIR=$(cd "$WORK/fw_img" && ls -d smali*/"$PROXY" 2>/dev/null | cut -d/ -f1 | head -1)
-        if [ -n "$PROXY_DIR" ]; then
-            mkdir -p "$WORK/dx" && unzip -q -o "$OUT/framework_patched.jar" 'classes*.dex' -d "$WORK/dx"
-            mids() { "$BT/dexdump" -f "$WORK/dx/$1" 2>/dev/null | sed -n 's/^method_ids_size *: *//p'; }
-            PROXY_DEX="$(echo "$PROXY_DIR" | sed 's/^smali_//; s/^smali$/classes/').dex"
-            PROXY_MIDS=$(mids "$PROXY_DEX")
-            CAMERA_CHAIN="$ROOT/switcher/patches/a16_camera.py"
-            A16_MOVE=""
-            if [ -n "$PROXY_MIDS" ] && [ "$PROXY_MIDS" -gt 65450 ]; then
-                ROOMY=$(for d in "$WORK"/dx/classes*.dex; do echo "$(mids "$(basename "$d")") $(basename "$d" .dex)"; done | sort -n | head -1 | cut -d' ' -f2)
-                A16_MOVE="$PROXY:$(echo "$ROOMY" | sed 's/^classes$/smali/; s/^classes/smali_classes/')"
-                CAMERA_CHAIN="$CAMERA_CHAIN $ROOT/scripts/a16-dex-move.py"
-                echo "framework: $PROXY_DEX has $PROXY_MIDS method ids; moving camera Proxy to $ROOMY.dex ($(mids "$ROOMY.dex")) after a16_camera.py"
-            fi
-            export A16_MOVE
-            for host in oneui8 oneui85; do
-                echo "== framework_patched_$host.jar: a16_camera.py ($host's camera codes)"
-                # shellcheck disable=SC2086
-                A16_CHAIN="$CAMERA_CHAIN" ONEOS_CAMERA_ORIG_DECODED="$WORK/fw_img" ONEOS_A16_CAMERA_HOST=$host \
-                    APKTOOL="$APKTOOL" sh "$ROOT/scripts/patch-built-jar.sh" "$OUT/framework_patched.jar" "$ROOT/scripts/a16-patch-chain.py" "$OUT/framework_patched_$host.jar"
-            done
-            unset A16_MOVE
-        fi
-        rm -rf "$WORK/fw_img" "$WORK/dx"
     fi
     rm -f "$WORK/framework-cam.jar"
 fi
@@ -1480,7 +1437,6 @@ for j in "$OUT"/framework_patched*.jar; do
 done
 for j in services_patched.jar oplus-services_patched.jar ims-ext-common_patched.jar oplus-telephony-common_patched.jar \
          oneos-telephony.jar miui-services_patched.jar apprecovery.proinstaller_patched.jar framework_patched.jar \
-         framework_patched_oneui8.jar framework_patched_oneui85.jar \
          miui-wifi-service_patched.jar miui-telephony-common_patched.jar telephony-common_patched.jar vivo-services_patched.jar \
          vivo-telephony-common-platform-ex_patched.jar framework-adapter_patched.jar; do
     [ -f "$OUT/$j" ] && JARS="$JARS $OUT/$j"
@@ -1528,10 +1484,7 @@ fi
         [ -f "$OUT/telephony-common_patched.jar" ] && echo "# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)"
         [ -f "$OUT/libcamera_client_patched.so" ] && echo "# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)"
         (cd "$OUT" && sha256sum services_patched.jar $([ -f oplus-services_patched.jar ] && echo oplus-services_patched.jar) \
-            miui-services_patched.jar apprecovery.proinstaller_patched.jar framework_patched.jar \
-            $([ -f framework_patched_oneui8.jar ] && echo framework_patched_oneui8.jar) \
-            $([ -f framework_patched_oneui85.jar ] && echo framework_patched_oneui85.jar) \
-            miui-wifi-service_patched.jar \
+            miui-services_patched.jar apprecovery.proinstaller_patched.jar framework_patched.jar miui-wifi-service_patched.jar \
             miui-telephony-common_patched.jar \
             $([ "$VOLD_GVLD" = 1 ] && echo vold_patched service.incremental_patched.so) \
             $([ -f telephony-common_patched.jar ] && echo telephony-common_patched.jar) \
@@ -1539,8 +1492,6 @@ fi
             $([ -f libcameracompatbilityinfo_patched.so ] && echo libcameracompatbilityinfo_patched.so))
     else
         [ -f "$OUT/framework_patched.jar" ] && echo "# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)"
-        [ -f "$OUT/framework_patched_oneui8.jar" ] && echo "# framework_patched_oneui8.jar: One UI 8 camera transaction codes (patches/a16_camera.py, host_camera_oneui8.txt)"
-        [ -f "$OUT/framework_patched_oneui85.jar" ] && echo "# framework_patched_oneui85.jar: One UI 8.5 camera transaction codes (patches/a16_camera.py, host_camera_oneui85.txt)"
         [ -f "$OUT/telephony-common_patched.jar" ] && echo "# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)"
         [ -f "$OUT/libcamera_client_patched.so" ] && echo "# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)"
         [ -f "$OUT/vivo-services_patched.jar" ] && echo "# vivo: vivo-services_patched.jar (patches/vivo_guards.py: no IOemNetd to One UI's netd, vivo-only HAL extensions; and the storage guards)"
@@ -1552,8 +1503,6 @@ fi
             $([ -f framework-adapter_patched.jar ] && echo framework-adapter_patched.jar) \
             $([ "$VOLD_GVLD" = 1 ] && echo vold_patched service.incremental_patched.so) \
             $([ -f framework_patched.jar ] && echo framework_patched.jar) \
-            $([ -f framework_patched_oneui8.jar ] && echo framework_patched_oneui8.jar) \
-            $([ -f framework_patched_oneui85.jar ] && echo framework_patched_oneui85.jar) \
             $([ -f telephony-common_patched.jar ] && echo telephony-common_patched.jar) \
             $([ -f libcamera_client_patched.so ] && echo libcamera_client_patched.so) \
             $([ -f libcameracompatbilityinfo_patched.so ] && echo libcameracompatbilityinfo_patched.so))
@@ -2260,22 +2209,13 @@ if ! in_image /system/framework/framework-telecom.jar; then
     EXTRA="$EXTRA telephonycore conscrypt profiling"
     echo "no platform framework-telecom.jar: also the image's $EXTRA"
 fi
-if [ "${ONEOS_A16_HOST:-0}" = 1 ]; then
-    EXTRA="$EXTRA conscrypt profiling os.statsd media media.swcodec resolv ipsec uwb devicelock scheduling neuralnetworks tzdata uprobestats webapp npumanager"
-    echo "A16 host build (ONEOS_A16_HOST=1): also extracting PackageSets.A16_EXTRA_PAYLOADS + webapp npumanager"
-fi
-SEEN_PAYLOADS=""
 for name in art i18n runtime sdkext nfcservices tethering crashrecovery cellbroadcast \
             extservices permission wifi appsearch mediaprovider adservices rkpd \
             healthfitness ondevicepersonalization configinfrastructure bt $EXTRA; do
-    case " $SEEN_PAYLOADS " in *" $name "*) continue ;; esac
-    SEEN_PAYLOADS="$SEEN_PAYLOADS $name"
     rm -f "$WORK/m.apex" "$WORK/m.capex"
     # com.google.android.<name>.capex: Google's own GSI (the Android 18 preview).
-    # com.google.android.<name>6/7.apex: versioned time zone payloads (tzdata6/tzdata7).
     for f in com.android.$name.apex com.android.$name.capex com.google.android.$name.apex com.google.android.$name.capex \
-             com.google.android.${name}_compressed.apex com.google.android.${name}_tplus_compressed.apex \
-             com.google.android.${name}6.apex com.google.android.${name}7.apex; do
+             com.google.android.${name}_compressed.apex com.google.android.${name}_tplus_compressed.apex; do
         "$DEBUGFS" -R "dump /system/apex/$f $WORK/m.capex" "$IMG" 2>/dev/null
         [ -s "$WORK/m.capex" ] || continue
         # Compressed (original_apex inside) or a plain APEX.
@@ -2697,12 +2637,6 @@ for p in "$OUT"/*_payload.img; do
     [ -f "$p" ] || continue
     rm -f "$WORK/m.pb"
     "$DEBUGFS" -R "dump /apex_manifest.pb $WORK/m.pb" "$p" 2>/dev/null || true
-    if [ ! -s "$WORK/m.pb" ] && [ "$(od -An -tx4 -j1024 -N4 "$p" | tr -d ' ')" = e0f5e1e2 ] && command -v fsck.erofs >/dev/null 2>&1; then
-        rm -rf "$WORK/pb" && mkdir -p "$WORK/pb"
-        fsck.erofs --extract="$WORK/pb" --no-preserve "$p" >/dev/null 2>&1 || true
-        [ -s "$WORK/pb/apex_manifest.pb" ] && cp "$WORK/pb/apex_manifest.pb" "$WORK/m.pb"
-        rm -rf "$WORK/pb"
-    fi
     [ -s "$WORK/m.pb" ] || continue
     python3 -I - "$WORK/m.pb" >> "$OUT/oneos-apex-requires.txt" <<'PYEOF'
 import sys
@@ -2741,5 +2675,5 @@ done
 # that overwrote another's helper (eleventh CN run: OneOSVivoFeatures.listed gone,
 # the zygote died at boot) fails the build here instead of on the phone.
 RJ=""
-for j in "$OUT"/*_patched*.jar "$OUT"/oneos-telephony.jar; do [ -f "$j" ] && RJ="$RJ $j"; done
+for j in "$OUT"/*_patched.jar "$OUT"/oneos-telephony.jar; do [ -f "$j" ] && RJ="$RJ $j"; done
 [ -z "$RJ" ] || python3 -I "$ROOT/scripts/check-oneos-refs.py" "$BT/dexdump" $RJ
