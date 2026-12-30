@@ -252,6 +252,17 @@ if [ "$APP" = 1 ]; then
         [ -f "$f" ] || [ -L "$f" ] || continue
         n=${f##*/}
         case "$n" in
+            # Session-generated scripts and patched copies written by oneos_switch.sh / guest_prepare.sh
+            # (keep in sync with StageStatus.RUNTIME and oneos_root.sh check_files()).
+            oneos_wdog_feeder.sh|bring_watch.sh|guest_panel_fit.sh|\
+            oneos_exynos_steady.sh|oneos_uxboost.sh|oneos_colormode.sh|oneos_aodfp.sh|oneos_aodzone.sh|\
+            logcat_capture.sh|\
+            libaudioflinger_sb_patched.so|libaudiohal_aidl.session.so|libaudiohal_aidl_volcurve.so|\
+            libaudiohalvendorextn_disabled.so|libbluetooth_jni_patched.so|libutils_pwait2_shim.so|\
+            libvkmanager.session.so|oneui95_libaudiopolicycomponents.so|\
+            oneos_services_patched.jar|oneos_oplus_telephony_common_patched.jar|oneos_telephony_common_patched.jar|\
+            oneos_ColorPanoramicSystemUI_patched.apk|oneos_KeyguardPersonalityClocks_patched.apk|\
+            oneos_OplusScreenRecorder_patched.apk|oneos_Settings_patched.apk|oneos_Wallpapers_patched.apk) ;;
             *_patched*|*_payload.img|*.apk|clean_apex_info_list.xml)
                 awk -v n="$n" '$2 == n { f = 1 } END { exit !f }' "$SUMS" ||
                     refuse "$n is in $STAGE but not in files.sha256 (left from an older stage)" ;;

@@ -204,6 +204,16 @@ class CleanReturnAndSyncTests(unittest.TestCase):
         self.assertIn('"bring_watch.sh"', stage_status)
         self.assertIn('"guest_panel_fit.sh"', stage_status)
 
+        import re
+        runtime_block = stage_status.split("val RUNTIME = setOf(", 1)[1].split(")", 1)[0]
+        runtime_names = re.findall(r'"([^"]+)"', runtime_block)
+        self.assertGreaterEqual(len(runtime_names), 25)
+        oroot_check = oroot.split("check_files()", 1)[1].split("check_raw()", 1)[0]
+        sw_check = sw.split('for f in "$STAGE"/*', 1)[1].split("system.raw is verified once", 1)[0]
+        for name in runtime_names:
+            self.assertIn(name, oroot_check, f"oneos_root.sh missing RUNTIME entry {name}")
+            self.assertIn(name, sw_check, f"oneos_switch.sh missing RUNTIME entry {name}")
+
 
 if __name__ == "__main__":
     unittest.main()
